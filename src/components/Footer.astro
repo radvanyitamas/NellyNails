@@ -1,6 +1,6 @@
 <!--
 Ez a fájl a webhely láblécét jeleníti meg.
-Fő funkciók: bemutatkozó szöveg, jogi hivatkozások, készítői információ és aktuális év megjelenítése.
+Fő funkciók: bemutatkozó szöveg, fizetési módok, jogi hivatkozások, készítői információ és aktuális év megjelenítése.
 -->
 ---
 const currentYear = new Date().getFullYear();
@@ -8,13 +8,21 @@ const currentYear = new Date().getFullYear();
 
 <footer class="bg-stone-100 border-t border-stone-200 pt-12 pb-8 mt-20">
   <div class="max-w-6xl mx-auto px-4">
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8 text-center md:text-left">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-8 text-center md:text-left">
       
       <div>
         <h3 class="font-serif text-xl text-stone-800 mb-4">Nails by Nelly</h3>
         <p class="text-stone-600 text-sm leading-relaxed">
           Szekeres-Radványi Nellinek hívnak, kezdő manikűrös és körömdizájnerként várom vendégeimet Szeged csendes részén, a Baktói kiskertekben. Kérlek,  időpontfoglalás előtt olvasd el a házirendet, mely a Nails by Nelly Facebook oldalamon a kiemelt bejegyzések között található. Várlak szeretettel!
         </p>
+      </div>
+
+      <div>
+        <h4 class="font-semibold text-stone-800 mb-4">Fizetési módok</h4>
+        <ul class="space-y-2 text-sm text-stone-600">
+          <li>Készpénz</li>
+          <li>Átutalás</li>
+        </ul>
       </div>
 
       <div>

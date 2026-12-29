@@ -42,7 +42,7 @@ export const POST: APIRoute = async ({ request }) => {
     // ==========================================
     // 4. BEMENETI ADATOK ELLENŐRZÉSE (VALIDÁCIÓ)
     // ==========================================
-    if (!name || !email || !dateStr) {
+    if (typeof name !== 'string' || typeof email !== 'string' || typeof dateStr !== 'string' || !name || !email || !dateStr) {
       return new Response(JSON.stringify({ error: "Minden mező kitöltése kötelező!" }), { 
         status: 400,
         headers: { 'Content-Type': 'application/json' }
@@ -51,7 +51,19 @@ export const POST: APIRoute = async ({ request }) => {
 
     // Tisztítjuk a dátum stringet, levágjuk az esetleges UTC / időzóna jeleket (+ vagy Z), hogy fixen lokális idő maradjon
     const cleanDateStr = dateStr.replace(/([+-]\d{2}:\d{2}|Z)$/, '');
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(cleanDateStr)) {
+      return new Response(JSON.stringify({ error: "Érvénytelen időpont." }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
     const requestedDate = new Date(cleanDateStr);
+    if (Number.isNaN(requestedDate.getTime())) {
+      return new Response(JSON.stringify({ error: "Érvénytelen időpont." }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
     const now = new Date(); 
 
     if (requestedDate < now) {
@@ -65,16 +77,25 @@ export const POST: APIRoute = async ({ request }) => {
     // 4/b. RENDKÍVÜLI ZÁRVATARTÁS ELLENŐRZÉSE
     // ==========================================
     const inputDateISO = cleanDateStr.split('T')[0];
+    const [inputYear, inputMonth, inputDay] = inputDateISO.split('-').map(Number);
+    const normalizedInputDate = new Date(Date.UTC(inputYear, inputMonth - 1, inputDay)).toISOString().slice(0, 10);
+    if (normalizedInputDate !== inputDateISO) {
+      return new Response(JSON.stringify({ error: "Érvénytelen dátum." }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
 
-    const { data: isClosedDay } = await supabase
+    const { data: isClosedDay, error: closedDateError } = await supabase
       .from('closed_dates')
       .select('reason')
       .eq('closed_date', inputDateISO)
       .maybeSingle();
 
-    if (isClosedDay) {
-      return new Response(JSON.stringify({ error: `Ezen a napon zárva tartunk! Indok: ${isClosedDay.reason || 'Szabadság'}` }), {
-        status: 400,
+    if (closedDateError) {
+      console.error("Zárvatartási nap lekérdezési hiba:", closedDateError);
+      return new Response(JSON.stringify({ error: "Nem sikerült ellenőrizni a nyitvatartást." }), {
+        status: 500,
         headers: { 'Content-Type': 'application/json' }
       });
     }
@@ -105,6 +126,69 @@ export const POST: APIRoute = async ({ request }) => {
           categoryName = (serviceData.price_categories as any).name;
         }
       }
+    }
+
+    const [year, month, dayOfMonth] = inputDateISO.split('-').map(Number);
+    const jsDay = new Date(year, month - 1, dayOfMonth).getDay();
+    const dayId = jsDay === 0 ? 7 : jsDay;
+    const [
+      { data: afternoonHours, error: afternoonError },
+      { data: morningHours, error: morningError },
+      { data: morningDate, error: morningDateError }
+    ] = await Promise.all([
+      supabase.from('opening_hours').select('open_time, close_time, is_closed').eq('day_id', dayId).maybeSingle(),
+      supabase.from('morning_opening_hours').select('open_time, close_time, is_closed').eq('day_id', dayId).maybeSingle(),
+      supabase.from('morning_open_dates').select('open_time, close_time').eq('open_date', inputDateISO).maybeSingle()
+    ]);
+
+    if (afternoonError || morningError || morningDateError) {
+      console.error("Nyitvatartási idősáv lekérdezési hiba:", afternoonError || morningError || morningDateError);
+      return new Response(JSON.stringify({ error: "Nem sikerült ellenőrizni a nyitvatartást." }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (isClosedDay && !morningDate) {
+      return new Response(JSON.stringify({ error: `Ezen a napon zárva tartunk! Indok: ${isClosedDay.reason || 'Szabadság'}` }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    const requestedStartMinutes = Number(cleanDateStr.slice(11, 13)) * 60 + Number(cleanDateStr.slice(14, 16));
+    const requestedSeconds = cleanDateStr.length > 16 ? Number(cleanDateStr.slice(17, 19)) : 0;
+    if (requestedSeconds !== 0) {
+      return new Response(JSON.stringify({ error: "Félórás kezdési időpontot válassz." }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    const intervals: Array<{ open_time: string; close_time: string }> = [];
+    if (morningDate || (morningHours && !morningHours.is_closed)) {
+      const morning = morningDate || morningHours;
+      intervals.push({ open_time: morning.open_time, close_time: morning.close_time });
+    }
+    if (!isClosedDay && afternoonHours && !afternoonHours.is_closed) {
+      intervals.push({ open_time: afternoonHours.open_time, close_time: afternoonHours.close_time });
+    }
+
+    const isWithinOpenInterval = intervals.some(interval => {
+      const [openHour, openMinute] = interval.open_time.split(':').map(Number);
+      const [closeHour, closeMinute] = interval.close_time.split(':').map(Number);
+      const openMinutes = openHour * 60 + openMinute;
+      const closeMinutes = closeHour * 60 + closeMinute;
+      return requestedStartMinutes >= openMinutes
+        && requestedStartMinutes <= closeMinutes
+        && (requestedStartMinutes - openMinutes) % 30 === 0;
+    });
+
+    if (!isWithinOpenInterval) {
+      return new Response(JSON.stringify({ error: "A kiválasztott időpont nem esik nyitvatartási időbe." }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
     // ==========================================
@@ -165,7 +249,7 @@ export const POST: APIRoute = async ({ request }) => {
       .select().single(); 
 
     if (dbError || !booking) {
-      console.error("Adatbázis hiba beszúráskor:", dbError.message);
+      console.error("Adatbázis hiba beszúráskor:", dbError?.message);
       return new Response(JSON.stringify({ error: "Adatbázis mentési hiba." }), { 
         status: 500,
         headers: { 'Content-Type': 'application/json' }

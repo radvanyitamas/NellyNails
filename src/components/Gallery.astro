@@ -1,6 +1,6 @@
 <!--
 Ez a fájl a Supabase-ből betöltött munkákat tartalmazó referenciagalériát jeleníti meg.
-Fő funkciók: kategóriaszűrés, képek fokozatos betöltése és teljes képernyős lightbox előző/következő és billentyűzet vezérléssel.
+Fő funkciók: kategóriaszűrés, automatikusan lapozó galéria, fokozatos képletöltés és teljes képernyős lightbox.
 -->
 ---
 import { supabase } from '../lib/supabase';
@@ -39,41 +39,49 @@ const categories = ["Összes", ...rawCategories];
       </div>
     </div>
 
-    <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-      {works.map((work, index) => {
-        const isInitial = index < 3;
-        return (
-          <div 
-            class={`gallery-item group relative overflow-hidden rounded-[2.5rem] bg-slate-100 cursor-pointer aspect-4/5 ${!isInitial ? 'hidden-gallery-item' : ''}`}
-            style={!isInitial ? 'display: none;' : 'display: block;'}
-            data-category={work.category}
-            data-title={work.title}
-          >
-            <img 
-              src={isInitial ? work.src : ""} 
-              data-src={work.src}
-              alt={`${work.title} - ${work.category} | Nails by Nelly Szeged`} 
-              loading="lazy"
-              decoding="async"
-              class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
-            />
-            <div class="absolute inset-0 bg-linear-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex flex-col justify-end p-8">
-              <span class="text-pink-400 text-xs font-bold uppercase tracking-widest mb-1">{work.category}</span>
-              <h3 class="text-white text-xl font-serif">{work.title}</h3>
-            </div>
-          </div>
-        );
-      })}
+    <div>
+      <div id="gallery-viewport" class="min-w-0 flex-1 overflow-hidden" aria-label="Referencia munkák">
+        <div id="gallery-track" class="flex gap-4 lg:gap-6">
+          {works.map((work, index) => {
+            const isInitial = index < 3;
+            return (
+              <div
+                class="gallery-item gallery-slide group relative overflow-hidden rounded-[2.5rem] bg-slate-100 cursor-pointer aspect-4/5"
+                data-category={work.category}
+                data-title={work.title}
+                role="button"
+                tabindex="0"
+                aria-label={`Kép megnyitása: ${work.title}`}
+              >
+                <img
+                  src={isInitial ? work.src : undefined}
+                  data-src={work.src}
+                  alt={`${work.title} - ${work.category} | Nails by Nelly Szeged`}
+                  loading="lazy"
+                  decoding="async"
+                  class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                />
+                <div class="absolute inset-0 bg-linear-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex flex-col justify-end p-8">
+                  <span class="text-pink-400 text-xs font-bold uppercase tracking-widest mb-1">{work.category}</span>
+                  <h3 class="text-white text-xl font-serif">{work.title}</h3>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
 
-    {works.length > 3 && (
-      <div class="text-center mt-12" id="load-more-container">
-        <button 
-          id="load-more-gallery-btn"
-          class="px-8 py-4 bg-pink-600 text-white font-bold rounded-full shadow-lg hover:bg-pink-700 transition-all active:scale-95"
-        >
-          Teljes galéria megtekintése
+    {works.length > 1 && (
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <button id="gallery-pause-toggle" type="button" aria-pressed="false" class="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-pink-100 hover:bg-pink-50 hover:text-pink-600 transition-colors">
+          Animáció megállítása
         </button>
+        {works.length > 3 && (
+          <button id="gallery-expand-toggle" type="button" aria-expanded="false" aria-controls="gallery-track" class="rounded-full bg-pink-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-pink-700 transition-colors">
+            Teljes galéria megtekintése
+          </button>
+        )}
       </div>
     )}
   </div>
@@ -101,10 +109,14 @@ const categories = ["Összes", ...rawCategories];
 </section>
 
 <script>
+  const initializedGalleryTracks = new WeakSet<HTMLElement>();
+
   function initGallery() {
     const filterButtons = document.querySelectorAll('.filter-btn') as NodeListOf<HTMLButtonElement>;
-    const loadMoreBtn = document.getElementById('load-more-gallery-btn') as HTMLButtonElement;
-    const loadMoreContainer = document.getElementById('load-more-container') as HTMLElement;
+    const track = document.getElementById('gallery-track') as HTMLElement;
+    const viewport = document.getElementById('gallery-viewport');
+    const pauseToggle = document.getElementById('gallery-pause-toggle') as HTMLButtonElement | null;
+    const expandToggle = document.getElementById('gallery-expand-toggle') as HTMLButtonElement | null;
     const lightbox = document.getElementById('lightbox') as HTMLElement;
     const lightboxImg = document.getElementById('lightbox-img') as HTMLImageElement;
     const lightboxTitle = document.getElementById('lightbox-title') as HTMLElement;
@@ -113,64 +125,87 @@ const categories = ["Összes", ...rawCategories];
     const prevBtn = document.getElementById('prev-btn') as HTMLButtonElement;
     const nextBtn = document.getElementById('next-btn') as HTMLButtonElement;
 
-    if (!lightbox) return;
+    if (!lightbox || !track || initializedGalleryTracks.has(track)) return;
+    initializedGalleryTracks.add(track);
 
     let currentFilter = "Összes";
+    const allItems = Array.from(track.querySelectorAll('.gallery-item')) as HTMLElement[];
+    let visibleItems: HTMLElement[] = [];
+    let currentLightboxIndex = 0;
     let isExpanded = false;
+    let pausedByUser = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let isPaused = pausedByUser;
+    let lightboxIsOpen = false;
+    let offset = 0;
+    let lastFrameTime = 0;
 
-    // Összes kép betöltése és megjelenítése a rejtett elemeknél
-    const expandAllImages = () => {
-      isExpanded = true;
-      if (loadMoreContainer) loadMoreContainer.style.display = 'none';
-      
-      document.querySelectorAll('.hidden-gallery-item').forEach(el => {
-        el.classList.remove('hidden-gallery-item');
-        const img = el.querySelector('img');
-        if (img && !img.getAttribute('src') && img.dataset.src) {
-          img.src = img.dataset.src;
-        }
-      });
+    const loadImage = (item?: HTMLElement) => {
+      const img = item?.querySelector('img');
+      if (img && !img.getAttribute('src') && img.dataset.src) img.src = img.dataset.src;
+    };
+
+    const syncPlayback = () => {
+      isPaused = pausedByUser || isExpanded || lightboxIsOpen;
+      if (pauseToggle) {
+        pauseToggle.textContent = pausedByUser ? 'Animáció folytatása' : 'Animáció megállítása';
+        pauseToggle.setAttribute('aria-pressed', String(pausedByUser));
+        pauseToggle.hidden = isExpanded;
+      }
+    };
+
+    const getVisibleItems = () => Array.from(track.querySelectorAll('.gallery-item')).filter(
+      (item): item is HTMLElement => (item as HTMLElement).style.display !== 'none'
+    );
+
+    const updateSlideWidths = () => {
+      allItems.forEach(item => item.style.flexBasis = '');
+      const slidesPerView = window.matchMedia('(min-width: 1024px)').matches
+        ? 3
+        : window.matchMedia('(min-width: 640px)').matches ? 2 : 1;
+      if (visibleItems.length >= slidesPerView || visibleItems.length === 0 || !viewport) return;
+      const gap = Number.parseFloat(window.getComputedStyle(track).columnGap) || 0;
+      const width = (viewport.clientWidth - gap * (visibleItems.length - 1)) / visibleItems.length;
+      visibleItems.forEach(item => item.style.flexBasis = `${width}px`);
     };
 
     const updateVisibility = () => {
-      const galleryItems = document.querySelectorAll('.gallery-item') as NodeListOf<HTMLElement>;
-      
-      galleryItems.forEach(item => {
+      allItems.forEach(item => {
         const itemCat = item.getAttribute('data-category');
         const matchesFilter = (currentFilter === "Összes" || itemCat === currentFilter);
-        const isHiddenClass = item.classList.contains('hidden-gallery-item');
-
-        if (matchesFilter) {
-          if (isExpanded || !isHiddenClass) {
-            item.style.display = "block";
-            
-            const img = item.querySelector('img');
-            if (img && !img.getAttribute('src') && img.dataset.src) {
-              img.src = img.dataset.src;
-            }
-          } else {
-            item.style.display = "none";
-          }
-        } else {
-          item.style.display = "none";
-        }
+        item.style.display = matchesFilter ? 'block' : 'none';
+        track.appendChild(item);
       });
+      visibleItems = getVisibleItems();
+      updateSlideWidths();
+      currentLightboxIndex = 0;
+      offset = 0;
+      track.style.transform = isExpanded ? 'none' : 'translate3d(0, 0, 0)';
+      (isExpanded ? visibleItems : visibleItems.slice(0, 4)).forEach(loadImage);
     };
 
-    loadMoreBtn?.addEventListener('click', () => {
-      expandAllImages();
-      updateVisibility();
-    });
+    const animate = (time: number) => {
+      const elapsed = lastFrameTime ? Math.min((time - lastFrameTime) / 1000, 0.05) : 0;
+      lastFrameTime = time;
+
+      if (!isPaused && visibleItems.length > 1) {
+        offset += elapsed * 28;
+        while (visibleItems.length > 1) {
+          const distance = visibleItems[1].offsetLeft - visibleItems[0].offsetLeft;
+          if (distance <= 0 || offset < distance) break;
+          track.appendChild(visibleItems[0]);
+          offset -= distance;
+          visibleItems = getVisibleItems();
+          loadImage(visibleItems[Math.min(visibleItems.length - 1, 3)]);
+        }
+        track.style.transform = `translate3d(-${offset}px, 0, 0)`;
+      }
+
+      requestAnimationFrame(animate);
+    };
 
     filterButtons.forEach(btn => {
       btn.addEventListener('click', () => {
         currentFilter = btn.getAttribute('data-filter') || "Összes";
-        
-        // Ha kategóriát vált, automatikusan betöltjük az összes többi képet is
-        if (!isExpanded) {
-          expandAllImages();
-        }
-        
         filterButtons.forEach(b => {
           b.classList.remove('bg-pink-600', 'text-white', 'shadow-lg', 'border-pink-600');
           b.classList.add('bg-white', 'text-slate-700', 'border-pink-100');
@@ -182,16 +217,37 @@ const categories = ["Összes", ...rawCategories];
       });
     });
 
-    const getVisibleItems = (): HTMLElement[] => {
-      return Array.from(document.querySelectorAll('.gallery-item') as NodeListOf<HTMLElement>).filter(
-        item => item.style.display !== "none"
-      );
-    };
+    pauseToggle?.addEventListener('click', () => {
+      pausedByUser = !pausedByUser;
+      syncPlayback();
+    });
 
-    let currentIndex = 0;
+    expandToggle?.addEventListener('click', () => {
+      isExpanded = !isExpanded;
+      if (isExpanded) {
+        currentFilter = 'Összes';
+        filterButtons.forEach(btn => {
+          const isActive = btn.getAttribute('data-filter') === currentFilter;
+          btn.classList.toggle('bg-pink-600', isActive);
+          btn.classList.toggle('text-white', isActive);
+          btn.classList.toggle('shadow-lg', isActive);
+          btn.classList.toggle('border-pink-600', isActive);
+          btn.classList.toggle('bg-white', !isActive);
+          btn.classList.toggle('text-slate-700', !isActive);
+          btn.classList.toggle('border-pink-100', !isActive);
+        });
+      }
+      track.classList.toggle('is-expanded', isExpanded);
+      viewport?.classList.toggle('overflow-hidden', !isExpanded);
+      expandToggle.textContent = isExpanded ? 'Galéria összecsukása' : 'Teljes galéria megtekintése';
+      expandToggle.setAttribute('aria-expanded', String(isExpanded));
+      updateVisibility();
+      syncPlayback();
+    });
+
+    window.addEventListener('resize', updateVisibility);
 
     const updateLightbox = (index: number) => {
-      const visibleItems = getVisibleItems();
       const item = visibleItems[index];
       if (!item) return;
 
@@ -205,20 +261,15 @@ const categories = ["Összes", ...rawCategories];
       
       lightboxTitle.textContent = title;
       lightboxCat.textContent = cat;
-      currentIndex = index;
+      currentLightboxIndex = index;
     };
 
-    document.getElementById('gallery-grid')?.addEventListener('click', (e) => {
-      const item = (e.target as HTMLElement).closest('.gallery-item') as HTMLElement;
-      if (!item) return;
-
-      const visibleItems = getVisibleItems();
-      const index = visibleItems.indexOf(item);
-      if (index !== -1) {
-        updateLightbox(index);
-        lightbox.classList.remove('opacity-0', 'pointer-events-none');
-      }
-    });
+    const openLightbox = (index: number) => {
+      updateLightbox(index);
+      lightboxIsOpen = true;
+      lightbox.classList.remove('opacity-0', 'pointer-events-none');
+      syncPlayback();
+    };
 
     const closeLightbox = () => {
       lightbox.classList.add('opacity-0', 'pointer-events-none');
@@ -226,6 +277,8 @@ const categories = ["Összes", ...rawCategories];
         lightboxImg.src = ""; 
         lightboxImg.alt = ""; 
       }, 300);
+      lightboxIsOpen = false;
+      syncPlayback();
     };
     
     closeBtn?.addEventListener('click', closeLightbox);
@@ -233,18 +286,16 @@ const categories = ["Összes", ...rawCategories];
 
     nextBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      const visibleItems = getVisibleItems();
       if (visibleItems.length === 0) return;
-      currentIndex = (currentIndex + 1) % visibleItems.length;
-      updateLightbox(currentIndex);
+      currentLightboxIndex = (currentLightboxIndex + 1) % visibleItems.length;
+      updateLightbox(currentLightboxIndex);
     });
 
     prevBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      const visibleItems = getVisibleItems();
       if (visibleItems.length === 0) return;
-      currentIndex = (currentIndex - 1 + visibleItems.length) % visibleItems.length;
-      updateLightbox(currentIndex);
+      currentLightboxIndex = (currentLightboxIndex - 1 + visibleItems.length) % visibleItems.length;
+      updateLightbox(currentLightboxIndex);
     });
 
     window.addEventListener('keydown', (e) => {
@@ -253,6 +304,26 @@ const categories = ["Összes", ...rawCategories];
       if (e.key === "ArrowRight") nextBtn?.click();
       if (e.key === "ArrowLeft") prevBtn?.click();
     });
+
+    track.addEventListener('click', (e) => {
+      const item = (e.target as HTMLElement).closest('.gallery-item') as HTMLElement | null;
+      if (!item) return;
+      const index = visibleItems.indexOf(item);
+      if (index !== -1) openLightbox(index);
+    });
+
+    track.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const item = (e.target as HTMLElement).closest('.gallery-item') as HTMLElement | null;
+      if (!item) return;
+      e.preventDefault();
+      const index = visibleItems.indexOf(item);
+      if (index !== -1) openLightbox(index);
+    });
+
+    updateVisibility();
+    syncPlayback();
+    requestAnimationFrame(animate);
   }
 
   document.addEventListener('DOMContentLoaded', initGallery);
@@ -260,7 +331,38 @@ const categories = ["Összes", ...rawCategories];
 </script>
 
 <style>
-  .gallery-item {
-    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  .gallery-slide {
+    flex: 0 0 100%;
+  }
+
+  #gallery-track {
+    will-change: transform;
+  }
+
+  #gallery-track.is-expanded {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    transform: none !important;
+    will-change: auto;
+  }
+
+  @media (min-width: 640px) {
+    .gallery-slide {
+      flex-basis: calc((100% - 1rem) / 2);
+    }
+
+    #gallery-track.is-expanded {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .gallery-slide {
+      flex-basis: calc((100% - 3rem) / 3);
+    }
+
+    #gallery-track.is-expanded {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 </style>

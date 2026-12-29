@@ -1,6 +1,6 @@
 <!--
 Ez a fájl az árkategóriákat és szolgáltatásokat listázó publikus árlapot jeleníti meg.
-Fő funkciók: árak és leírások Supabase-ből való lekérése, kategória- és megjelenési sorrend szerinti csoportosítás.
+Fő funkciók: árak és leírások Supabase-ből való lekérése, kategória- és megjelenési sorrend szerinti csoportosítás, fizetési módok ismertetése.
 -->
 ---
 import { supabase } from '../lib/supabase';
@@ -55,6 +55,15 @@ const displayCategories = categories || [];
           </div>
         </div>
       ))}
+    </div>
+
+    <div class="mt-12 rounded-3xl border border-pink-100 bg-white px-6 py-8 text-center shadow-sm">
+      <h3 class="font-serif text-2xl font-bold text-slate-900">Fizetési módok</h3>
+      <p class="mt-2 text-sm text-slate-600">A szolgáltatások az alábbi módokon fizethetők:</p>
+      <ul class="mt-5 flex flex-wrap justify-center gap-3">
+        <li class="rounded-full bg-pink-50 px-5 py-2.5 text-sm font-semibold text-pink-700">Készpénz</li>
+        <li class="rounded-full bg-pink-50 px-5 py-2.5 text-sm font-semibold text-pink-700">Átutalás</li>
+      </ul>
     </div>
 
     <p class="text-center mt-12 text-slate-400 text-sm italic">

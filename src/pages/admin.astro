@@ -13,7 +13,7 @@ const ADMIN_PASSWORD = import.meta.env.ADMIN_PASSWORD;
 // Bejelentkezési süti (cookie) kiolvasása a böngészőből
 const authCookie = Astro.cookies.get('admin_auth')?.value;
 // Ellenőrzés, hogy a felhasználó be van-e jelentkezve (egyezik-e a süti a jelszóval)
-const isAuthenticated = authCookie === ADMIN_PASSWORD;
+const isAuthenticated = Boolean(ADMIN_PASSWORD) && authCookie === ADMIN_PASSWORD;
 
 // Ha a felhasználó POST kérést küld (pl. bejelentkezési űrlap beküldése)
 if (Astro.request.method === "POST") {
@@ -33,6 +33,8 @@ let priceCategories = [];
 let galleryItems = [];
 let uniqueCategories = [];
 let openingHours = [];
+let morningOpeningHours = [];
+let morningOpenDates = [];
 let siteSettings = [];
 let closedDates = [];
 
@@ -49,6 +51,8 @@ if (isAuthenticated) {
     const { data: gData } = await supabase.from('gallery').select('*').order('created_at', { ascending: false });
     // 4. Heti nyitvatartás lekérése napok azonosítója szerint
     const { data: hData } = await supabase.from('opening_hours').select('*').order('day_id', { ascending: true });
+    const { data: mhData } = await supabase.from('morning_opening_hours').select('*').order('day_id', { ascending: true });
+    const { data: moData } = await supabase.from('morning_open_dates').select('*').order('open_date', { ascending: true });
     // 5. Oldalbeállítások (kapcsolati adatok) lekérése
     const { data: sData } = await supabase.from('site_settings').select('*');
     // 6. Egyedi lezárt / szabadságos napok lekérése
@@ -59,12 +63,27 @@ if (isAuthenticated) {
     priceCategories = cData || [];
     galleryItems = gData || [];
     openingHours = hData || [];
+    morningOpeningHours = mhData || [];
+    morningOpenDates = moData || [];
     siteSettings = sData || [];
     closedDates = dData || [];
     
     // Egyedi kategóriák kiszűrése a galériához a legördülő ajánlásokhoz
     uniqueCategories = [...new Set(galleryItems.map(item => item.category))];
 }
+
+const adminDateFormatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Budapest',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+});
+const todayISO = adminDateFormatter.format(new Date());
+const getBookingLocalDate = (bookingDate) => adminDateFormatter.format(new Date(bookingDate));
+const currentBookings = bookings.filter(booking => getBookingLocalDate(booking.booking_date) >= todayISO);
+const oldBookings = bookings.filter(booking => getBookingLocalDate(booking.booking_date) < todayISO);
+const currentClosedDates = closedDates.filter(date => date.closed_date >= todayISO);
+const oldClosedDates = closedDates.filter(date => date.closed_date < todayISO);
 
 // Segédfüggvény az oldalbeállítások kulcs alapján történő kinyeréséhez
 const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
@@ -126,6 +145,21 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                 <!-- 1. SZEKCIÓ: Foglalások Kezelése -->
                 <div id="sec-b" class="admin-section block animate-fade-in relative z-10">
                     <div class="bg-white rounded-[3rem] shadow-2xl shadow-pink-200/20 border border-pink-50 overflow-x-auto">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-6 md:px-10">
+                            <p class="text-sm text-slate-500">A mai és jövőbeli foglalások láthatók.</p>
+                            {oldBookings.length > 0 && (
+                                <button
+                                    id="toggle-old-bookings"
+                                    type="button"
+                                    data-count={oldBookings.length}
+                                    aria-expanded="false"
+                                    aria-controls="old-bookings-section"
+                                    class="self-start sm:self-auto px-5 py-3 bg-pink-50 text-pink-700 rounded-full text-sm font-bold hover:bg-pink-100 transition-colors"
+                                >
+                                    Régi foglalások megjelenítése ({oldBookings.length})
+                                </button>
+                            )}
+                        </div>
                         <table class="w-full text-left min-w-[800px]">
                             <thead class="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] border-b border-slate-50">
                                 <tr>
@@ -137,13 +171,24 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                                     <th class="px-10 py-6 text-right">Művelet</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-slate-50">
-                                <!-- Beérkezett foglalások listázása ciklussal -->
-                                {bookings.map((b) => (
+                            <tbody id="booking-table-body" class="divide-y divide-slate-50">
+                                {currentBookings.length === 0 && (
+                                    <tr>
+                                        <td colspan="6" class="px-10 py-8 text-center text-sm text-slate-400">Nincs mai vagy jövőbeli foglalás.</td>
+                                    </tr>
+                                )}
+                                {currentBookings.map((b) => {
+                                    const emailSeparator = b.email.lastIndexOf('@');
+                                    const emailUser = emailSeparator >= 0 ? b.email.slice(0, emailSeparator) : b.email;
+                                    const emailDomain = emailSeparator >= 0 ? b.email.slice(emailSeparator) : '';
+                                    const splitEmail = b.email.length > 24 && emailDomain;
+                                    return (
                                     <tr class="hover:bg-pink-50/10 transition-all">
                                         <td class="px-10 py-8 font-bold text-slate-900">{new Date(b.booking_date).toLocaleString('hu-HU', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                                         <td class="px-10 py-8 font-bold text-slate-800">{b.name}<br/><span class="text-xs text-slate-400 font-normal italic">{b.phone}</span></td>
-                                        <td class="px-10 py-8 text-sm text-slate-600">{b.email}</td>
+                                        <td class="w-48 max-w-48 break-all px-6 py-8 text-sm text-slate-600">
+                                            {splitEmail ? <>{emailUser}<br />{emailDomain}</> : b.email}
+                                        </td>
                                         <td class="px-10 py-8">
                                             <div class="font-bold text-slate-800">
                                                 {b.prices?.price_categories?.name || 'Ismeretlen kategória'}
@@ -165,9 +210,58 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                                             </button>
                                         </td>
                                     </tr>
-                                ))}
+                                    );
+                                })}
                             </tbody>
                         </table>
+                        {oldBookings.length > 0 && (
+                            <div id="old-bookings-section" class="hidden mt-8 border-t border-pink-100 pt-6">
+                                <h2 class="px-6 md:px-10 mb-4 text-lg font-bold text-slate-700">Korábbi foglalások</h2>
+                                <table class="w-full text-left min-w-[800px]">
+                                    <thead class="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] border-b border-slate-50">
+                                        <tr>
+                                            <th class="px-10 py-6">Időpont</th>
+                                            <th class="px-10 py-6">Vendég</th>
+                                            <th class="px-10 py-6">E-mail</th>
+                                            <th class="px-10 py-6">Szolgáltatás</th>
+                                            <th class="px-10 py-6 text-center">Állapot</th>
+                                            <th class="px-10 py-6 text-right">Művelet</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-50">
+                                        {oldBookings.map((b) => {
+                                            const emailSeparator = b.email.lastIndexOf('@');
+                                            const emailUser = emailSeparator >= 0 ? b.email.slice(0, emailSeparator) : b.email;
+                                            const emailDomain = emailSeparator >= 0 ? b.email.slice(emailSeparator) : '';
+                                            const splitEmail = b.email.length > 24 && emailDomain;
+                                            return (
+                                                <tr class="hover:bg-pink-50/10 transition-all">
+                                                    <td class="px-10 py-8 font-bold text-slate-900">{new Date(b.booking_date).toLocaleString('hu-HU', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                                                    <td class="px-10 py-8 font-bold text-slate-800">{b.name}<br/><span class="text-xs text-slate-400 font-normal italic">{b.phone}</span></td>
+                                                    <td class="w-48 max-w-48 break-all px-6 py-8 text-sm text-slate-600">
+                                                        {splitEmail ? <>{emailUser}<br />{emailDomain}</> : b.email}
+                                                    </td>
+                                                    <td class="px-10 py-8">
+                                                        <div class="font-bold text-slate-800">{b.prices?.price_categories?.name || 'Ismeretlen kategória'}</div>
+                                                        <div class="text-xs text-pink-600 font-bold mt-1">{b.prices?.service_name || 'Nincs megadva'}</div>
+                                                    </td>
+                                                    <td class="px-10 py-8 text-center">
+                                                        {b.status === 'confirmed'
+                                                            ? <span class="px-4 py-1 rounded-full bg-green-100 text-green-600 text-[10px] font-bold uppercase tracking-widest border border-green-200">Megerősítve</span>
+                                                            : <span class="px-4 py-1 rounded-full bg-amber-100 text-amber-600 text-[10px] font-bold uppercase tracking-widest border border-amber-200">Függőben</span>}
+                                                    </td>
+                                                    <td class="px-10 py-8 text-right">
+                                                        <button class="del-booking p-4 bg-slate-50 text-slate-300 hover:text-red-500 transition-all rounded-full" data-id={b.id} aria-label="Foglalás törlése">
+                                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -291,7 +385,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                         </div>
                         <!-- Napi nyitvatartás űrlap -->
                         <div class="bg-white rounded-[3rem] p-10 shadow-xl border border-pink-50">
-                            <h2 class="text-2xl font-serif font-bold text-slate-800 mb-6 border-b border-pink-50 pb-4">Napi nyitvatartás</h2>
+                            <h2 class="text-2xl font-serif font-bold text-slate-800 mb-6 border-b border-pink-50 pb-4">Délutáni nyitvatartás</h2>
                             <form id="admin-hours-form" class="space-y-4">
                                 {openingHours.map((day) => (
                                     <div class="grid grid-cols-4 items-center gap-2 p-3 bg-slate-50/50 rounded-2xl border border-slate-100">
@@ -306,7 +400,66 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                                 ))}
                                 <button type="submit" class="w-full py-4 bg-slate-900 text-white font-bold rounded-2xl shadow-lg hover:bg-black transition-all active:scale-95 mt-4">Időpontok frissítése</button>
                             </form>
+
+                            <h2 class="text-2xl font-serif font-bold text-slate-800 mt-10 mb-6 border-b border-pink-50 pb-4">Heti délelőtti nyitvatartás</h2>
+                            <form id="admin-morning-hours-form" class="space-y-4">
+                                {morningOpeningHours.map((day) => (
+                                    <div class="grid grid-cols-4 items-center gap-2 p-3 bg-slate-50/50 rounded-2xl border border-slate-100">
+                                        <span class="text-xs font-bold text-slate-600">{day.day_name}</span>
+                                        <input type="time" name={`morning_open_${day.day_id}`} value={day.open_time.slice(0, 5)} data-morning-day={day.day_id} class="morning-time-input p-2 rounded-lg border-none ring-1 ring-slate-200 text-xs text-center outline-none bg-white focus:ring-pink-500 disabled:bg-slate-100" disabled={day.is_closed} required />
+                                        <input type="time" name={`morning_close_${day.day_id}`} value={day.close_time.slice(0, 5)} data-morning-day={day.day_id} class="morning-time-input p-2 rounded-lg border-none ring-1 ring-slate-200 text-xs text-center outline-none bg-white focus:ring-pink-500 disabled:bg-slate-100" disabled={day.is_closed} required />
+                                        <label class="flex items-center justify-center gap-1 cursor-pointer">
+                                            <input type="checkbox" name={`morning_closed_${day.day_id}`} checked={day.is_closed} class="morning-closed-checkbox w-4 h-4 accent-pink-600" data-morning-day={day.day_id} />
+                                            <span class="text-[10px] font-bold text-slate-400 uppercase">Zárva</span>
+                                        </label>
+                                    </div>
+                                ))}
+                                <button type="submit" class="w-full py-4 bg-pink-600 text-white font-bold rounded-2xl shadow-lg hover:bg-pink-700 transition-all active:scale-95 mt-4">Délelőtti rend mentése</button>
+                            </form>
                         </div>
+                    </div>
+
+                    <div class="bg-white rounded-[3rem] p-10 shadow-xl border border-pink-50">
+                        <h2 class="text-2xl font-serif font-bold text-slate-800 mb-2">Egyedi délelőtti nyitvatartás</h2>
+                        <p class="text-sm text-slate-500 mb-6">Egyszerre több dátumot is kijelölhetsz. A heti délelőtti beállítást ezek a dátumok felülírják; a mentés után az egyes napok idősávját külön is módosíthatod.</p>
+                        <form id="morning-open-date-form" class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div>
+                                <label class="text-[10px] uppercase tracking-widest font-bold text-slate-400 ml-2">Dátum(ok)</label>
+                                <div id="morning-calendar-container" class="mt-2 rounded-3xl overflow-hidden shadow-inner ring-1 ring-slate-200 bg-white p-2 min-h-75">
+                                    <input type="text" id="morning-open-calendar" required class="hidden" />
+                                </div>
+                            </div>
+                            <div class="space-y-4">
+                                <label class="block text-[10px] uppercase tracking-widest font-bold text-slate-400 ml-2">Délelőtti idősáv</label>
+                                <div class="flex items-center gap-3">
+                                    <input type="time" id="morning-open-time" value="09:00" required class="p-3 rounded-xl ring-1 ring-slate-200" />
+                                    <span>-</span>
+                                    <input type="time" id="morning-close-time" value="12:00" required class="p-3 rounded-xl ring-1 ring-slate-200" />
+                                </div>
+                                <button type="submit" id="morning-open-date-submit" class="w-full py-4 bg-pink-600 text-white font-bold rounded-2xl shadow-lg hover:bg-pink-700 transition-all">Kijelölt délelőttök megnyitása</button>
+                            </div>
+                        </form>
+                        <h3 class="text-lg font-bold mt-10 mb-4">Beállított egyedi délelőttök</h3>
+                        {morningOpenDates.length === 0 ? (
+                            <p class="text-slate-400 text-sm italic">Nincs beállítva egyedi délelőtti nyitvatartás.</p>
+                        ) : (
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                {morningOpenDates.map((item) => (
+                                    <div class="space-y-3 p-4 bg-pink-50/50 border border-pink-100 rounded-2xl">
+                                        <span class="block text-sm font-bold text-slate-700">
+                                            {new Date(`${item.open_date}T12:00:00`).toLocaleDateString('hu-HU')}
+                                        </span>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <input type="time" value={item.open_time.slice(0, 5)} data-date={item.open_date} data-time="open" aria-label="Délelőtti nyitás" class="morning-open-date-time min-w-0 flex-1 p-2 rounded-lg ring-1 ring-slate-200 text-sm" required />
+                                            <span>-</span>
+                                            <input type="time" value={item.close_time.slice(0, 5)} data-date={item.open_date} data-time="close" aria-label="Délelőtti zárás" class="morning-open-date-time min-w-0 flex-1 p-2 rounded-lg ring-1 ring-slate-200 text-sm" required />
+                                            <button class="save-morning-open-date px-3 py-2 bg-pink-600 text-white rounded-xl text-xs font-bold" data-date={item.open_date}>Idő mentése</button>
+                                            <button class="del-morning-open-date px-3 py-2 bg-red-50 text-red-500 rounded-xl text-xs font-bold" data-date={item.open_date}>Törlés</button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -331,12 +484,28 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                         </div>
 
                         <div class="bg-white rounded-[3rem] p-10 shadow-xl border border-pink-50">
-                            <h2 class="text-2xl font-serif font-bold text-slate-800 mb-6 border-b border-pink-50 pb-4">Beállított zárva tartó napok</h2>
-                            {closedDates.length === 0 ? (
-                                <p class="text-slate-400 text-sm italic text-center py-8">Nincs beállítva egyedi zárva tartó nap.</p>
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6 border-b border-pink-50 pb-4">
+                                <h2 class="text-2xl font-serif font-bold text-slate-800">Beállított zárva tartó napok</h2>
+                                {oldClosedDates.length > 0 && (
+                                    <button
+                                        id="toggle-old-closed-dates"
+                                        type="button"
+                                        data-count={oldClosedDates.length}
+                                        aria-expanded="false"
+                                        aria-controls="old-closed-dates-section"
+                                        class="self-start sm:self-auto px-4 py-2 bg-pink-50 text-pink-700 rounded-full text-xs font-bold hover:bg-pink-100 transition-colors"
+                                    >
+                                        Korábbi zárvatartások megjelenítése ({oldClosedDates.length})
+                                    </button>
+                                )}
+                            </div>
+                            {currentClosedDates.length === 0 ? (
+                                <p class="text-slate-400 text-sm italic text-center py-8">
+                                    {closedDates.length === 0 ? 'Nincs beállítva egyedi zárva tartó nap.' : 'Nincs mai vagy jövőbeli zárva tartó nap.'}
+                                </p>
                             ) : (
                                 <div class="max-h-[450px] overflow-y-auto space-y-3 pr-2">
-                                    {closedDates.map((d) => (
+                                    {currentClosedDates.map((d) => (
                                         <div class="flex justify-between items-center p-4 bg-red-50/50 border border-red-100 rounded-2xl">
                                             <div>
                                                 <p class="font-bold text-slate-800">{new Date(d.closed_date).toLocaleDateString('hu-HU', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</p>
@@ -347,6 +516,24 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                                             </button>
                                         </div>
                                     ))}
+                                </div>
+                            )}
+                            {oldClosedDates.length > 0 && (
+                                <div id="old-closed-dates-section" class="hidden mt-8 border-t border-pink-100 pt-6">
+                                    <h3 class="mb-4 text-lg font-bold text-slate-700">Korábbi zárvatartások</h3>
+                                    <div class="max-h-[450px] overflow-y-auto space-y-3 pr-2">
+                                        {oldClosedDates.map((d) => (
+                                            <div class="flex justify-between items-center p-4 bg-red-50/50 border border-red-100 rounded-2xl">
+                                                <div>
+                                                    <p class="font-bold text-slate-800">{new Date(d.closed_date).toLocaleDateString('hu-HU', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}</p>
+                                                    {d.reason && <p class="text-xs text-slate-500 italic mt-0.5">{d.reason}</p>}
+                                                </div>
+                                                <button class="del-closed-date p-2 text-slate-400 hover:text-red-600 transition-all" data-id={d.id} aria-label="Zárva tartó nap törlése">
+                                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -373,6 +560,23 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         months: { shorthand: ["Jan", "Feb", "Már", "Ápr", "Máj", "Jún", "Júl", "Aug", "Szep", "Okt", "Nov", "Dec"], longhand: ["Január", "Február", "Március", "Április", "Május", "Június", "Július", "Augusztus", "Szeptember", "Október", "November", "December"] },
         firstDayOfWeek: 1, ordinal: () => "."
     };
+
+    function formatUploadError(error: unknown): string {
+        if (typeof error === 'string' && error.trim()) return error;
+        if (typeof error !== 'object' || error === null) return 'Ismeretlen hiba történt.';
+
+        const info = error as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown };
+        const message = typeof info.message === 'string' && info.message.trim()
+            ? info.message
+            : 'Ismeretlen hiba történt.';
+        const code = typeof info.code === 'string' && info.code.trim() && info.code !== 'undefined'
+            ? ` (${info.code})`
+            : '';
+        const details = typeof info.details === 'string' && info.details.trim() ? ` ${info.details}` : '';
+        const hint = typeof info.hint === 'string' && info.hint.trim() ? ` ${info.hint}` : '';
+
+        return `${message}${code}${details}${hint}`;
+    }
 
     // Amikor a DOM teljesen betöltődött, lefutnak a kliens oldali eseménykezelők
     document.addEventListener('DOMContentLoaded', () => {
@@ -416,6 +620,28 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         showTab(savedTab);
 
         tabs.forEach(tab => tab.addEventListener('click', () => showTab(tab.getAttribute('data-target') || 'sec-b')));
+
+        const oldBookingsToggle = document.getElementById('toggle-old-bookings') as HTMLButtonElement | null;
+        oldBookingsToggle?.addEventListener('click', () => {
+            const showOldBookings = oldBookingsToggle.getAttribute('aria-expanded') !== 'true';
+            document.getElementById('old-bookings-section')?.classList.toggle('hidden', !showOldBookings);
+            oldBookingsToggle.setAttribute('aria-expanded', String(showOldBookings));
+            const count = oldBookingsToggle.dataset.count || '0';
+            oldBookingsToggle.textContent = showOldBookings
+                ? `Régi foglalások elrejtése (${count})`
+                : `Régi foglalások megjelenítése (${count})`;
+        });
+
+        const oldClosedDatesToggle = document.getElementById('toggle-old-closed-dates') as HTMLButtonElement | null;
+        oldClosedDatesToggle?.addEventListener('click', () => {
+            const showOldClosedDates = oldClosedDatesToggle.getAttribute('aria-expanded') !== 'true';
+            document.getElementById('old-closed-dates-section')?.classList.toggle('hidden', !showOldClosedDates);
+            oldClosedDatesToggle.setAttribute('aria-expanded', String(showOldClosedDates));
+            const count = oldClosedDatesToggle.dataset.count || '0';
+            oldClosedDatesToggle.textContent = showOldClosedDates
+                ? `Korábbi zárvatartások elrejtése (${count})`
+                : `Korábbi zárvatartások megjelenítése (${count})`;
+        });
 
         // Új árkategória beszúrása az adatbázisba
         document.getElementById('add-cat-btn')?.addEventListener('click', async () => {
@@ -504,6 +730,16 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
             });
         });
 
+        document.querySelectorAll('.morning-closed-checkbox').forEach(checkbox => {
+            checkbox.addEventListener('change', (e) => {
+                const dayId = (e.target as HTMLInputElement).dataset.morningDay;
+                const inputs = document.querySelectorAll(`.morning-time-input[data-morning-day="${dayId}"]`);
+                inputs.forEach((input: HTMLInputElement) => {
+                    input.disabled = (e.target as HTMLInputElement).checked;
+                });
+            });
+        });
+
         // Kapcsolati adatok mentése
         document.getElementById('admin-settings-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -525,6 +761,33 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                 }).eq('day_id', i);
             }
             alert('Frissítve!');
+            location.reload();
+        });
+
+        document.getElementById('admin-morning-hours-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target as HTMLFormElement);
+
+            for (let i = 1; i <= 7; i++) {
+                const openTime = formData.get(`morning_open_${i}`)?.toString();
+                const closeTime = formData.get(`morning_close_${i}`)?.toString();
+                const isClosed = formData.get(`morning_closed_${i}`) === 'on';
+                if (!isClosed && (!openTime || !closeTime || openTime >= closeTime)) {
+                    alert('Ellenőrizd a délelőtti nyitási és zárási időket!');
+                    return;
+                }
+
+                const { error } = await supabase.from('morning_opening_hours').update({
+                    open_time: openTime,
+                    close_time: closeTime,
+                    is_closed: isClosed
+                }).eq('day_id', i);
+                if (error) {
+                    alert(`Nem sikerült menteni a délelőtti nyitvatartást: ${error.message}`);
+                    return;
+                }
+            }
+            alert('Délelőtti nyitvatartás frissítve!');
             location.reload();
         });
 
@@ -554,21 +817,25 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         document.getElementById('gallery-upload-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('g-submit-btn') as HTMLButtonElement;
-            btn.disabled = true; 
-            btn.innerText = "Kép tömörítése...";
-
             const fileEl = document.getElementById('g-file') as HTMLInputElement;
             const rawFile = fileEl.files?.[0];
             const title = (document.getElementById('g-title') as HTMLInputElement).value;
             const category = (document.getElementById('g-category') as HTMLInputElement).value;
 
-            if (!rawFile) { 
-                btn.disabled = false; 
-                btn.innerText = "Kép mentése"; 
+            if (!rawFile) {
+                alert('Válassz ki egy feltöltendő képet.');
                 return; 
             }
 
+            btn.disabled = true;
+            btn.innerText = 'Kép tömörítése...';
+            let uploadedPath: string | null = null;
+
             try {
+                if (rawFile.type && !rawFile.type.startsWith('image/')) {
+                    throw new Error('A kiválasztott fájl nem kép.');
+                }
+
                 const options = {
                     maxSizeMB: 0.5,
                     maxWidthOrHeight: 1080,
@@ -576,40 +843,56 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                     fileType: 'image/webp'
                 };
 
-                // @ts-ignore
-                const imageCompression = window.imageCompression;
+                const imageCompression = (window as Window & {
+                    imageCompression?: (file: File, options: typeof options) => Promise<File>;
+                }).imageCompression;
+                if (!imageCompression) {
+                    throw new Error('A képtömörítő nem töltődött be. Frissítsd az oldalt, majd próbáld újra.');
+                }
+
                 const compressedFile = await imageCompression(rawFile, options);
 
                 btn.innerText = "Feltöltés...";
-                const fileName = `${Date.now()}-compressed.webp`;
+                const fileName = `${crypto.randomUUID()}.webp`;
 
                 const { error: storageError } = await supabase.storage.from('gallery').upload(fileName, compressedFile, { cacheControl: '3600', upsert: false });
 
-                if (storageError) { 
-                    alert(`Feltöltési hiba: ${storageError.message}`); 
-                    btn.disabled = false; 
-                    btn.innerText = "Kép mentése"; 
-                    return; 
-                }
+                if (storageError) throw storageError;
+                uploadedPath = fileName;
 
                 const { data: { publicUrl } } = supabase.storage.from('gallery').getPublicUrl(fileName);
                 const { error: dbError } = await supabase.from('gallery').insert([{ title, category, src: publicUrl, storage_path: fileName }]);
 
-                if (dbError) { 
-                    alert("Adatbázis mentési hiba!"); 
-                    btn.disabled = false; 
-                    btn.innerText = "Kép mentése"; 
-                    return; 
-                }
+                if (dbError) throw dbError;
+                uploadedPath = null;
 
                 alert("Kép sikeresen mentve és tömörítve!");
                 location.reload();
 
-            } catch (err: any) {
-                console.error("Tömörítési hiba:", err);
-                alert(`Hiba a kép feldolgozása közben: ${err.message}`);
-                btn.disabled = false; 
-                btn.innerText = "Kép mentése";
+            } catch (error: unknown) {
+                console.error('Galéria kép feltöltési hiba:', error);
+                let cleanupFailed = false;
+
+                if (uploadedPath) {
+                    try {
+                        const { error: cleanupError } = await supabase.storage.from('gallery').remove([uploadedPath]);
+                        if (cleanupError) {
+                            cleanupFailed = true;
+                            console.error('A félbemaradt galériakép törlése nem sikerült:', cleanupError);
+                        }
+                    } catch (cleanupError: unknown) {
+                        cleanupFailed = true;
+                        console.error('A félbemaradt galériakép törlése nem sikerült:', cleanupError);
+                    }
+                }
+
+                const cleanupMessage = cleanupFailed
+                    ? ' A képfájl esetleg a tárhelyen maradt, ellenőrizd a galériát.'
+                    : '';
+                alert(`Nem sikerült feltölteni a képet: ${formatUploadError(error)}${cleanupMessage}`);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = 'Kép tömörítése és mentése';
             }
         });
 
@@ -621,6 +904,88 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
             if (path) await supabase.storage.from('gallery').remove([path]);
             await supabase.from('gallery').delete().eq('id', id);
             alert("Kép törölve!");
+            location.reload();
+        }));
+
+        let selectedMorningOpenDates: string[] = [];
+        const firstMorningDate = new Date();
+        firstMorningDate.setDate(firstMorningDate.getDate() + 2);
+
+        // Többnapos délelőtti nyitvatartás-választó naptár inicializálása
+        // @ts-ignore
+        flatpickr("#morning-open-calendar", {
+            inline: true,
+            appendTo: document.getElementById('morning-calendar-container'),
+            locale: hu,
+            mode: "multiple",
+            dateFormat: "Y-m-d",
+            minDate: firstMorningDate,
+            onChange: (_selectedDates: Date[], dateStr: string) => {
+                selectedMorningOpenDates = dateStr ? dateStr.split(", ").map(d => d.trim()) : [];
+            }
+        });
+
+        document.getElementById('morning-open-date-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (selectedMorningOpenDates.length === 0) {
+                alert('Válassz ki legalább egy dátumot!');
+                return;
+            }
+
+            const openTime = (document.getElementById('morning-open-time') as HTMLInputElement).value;
+            const closeTime = (document.getElementById('morning-close-time') as HTMLInputElement).value;
+            if (!openTime || !closeTime || openTime >= closeTime) {
+                alert('A zárási időnek a nyitási idő után kell lennie.');
+                return;
+            }
+
+            const submitButton = document.getElementById('morning-open-date-submit') as HTMLButtonElement;
+            submitButton.disabled = true;
+            const rows = selectedMorningOpenDates.map(open_date => ({ open_date, open_time: openTime, close_time: closeTime }));
+            const { error } = await supabase.from('morning_open_dates').upsert(rows, { onConflict: 'open_date' });
+            if (error) {
+                alert(`Nem sikerült menteni a dátumokat: ${error.message}`);
+                submitButton.disabled = false;
+                return;
+            }
+            location.reload();
+        });
+
+        document.querySelectorAll('.save-morning-open-date').forEach(button => button.addEventListener('click', async (e) => {
+            const target = e.currentTarget as HTMLButtonElement;
+            const date = target.dataset.date;
+            if (!date) return;
+
+            const dateInputs = Array.from(document.querySelectorAll('.morning-open-date-time'))
+                .filter((input): input is HTMLInputElement => (input as HTMLInputElement).dataset.date === date);
+            const openTime = dateInputs.find(input => input.dataset.time === 'open')?.value;
+            const closeTime = dateInputs.find(input => input.dataset.time === 'close')?.value;
+            if (!openTime || !closeTime || openTime >= closeTime) {
+                alert('A zárási időnek a nyitási idő után kell lennie.');
+                return;
+            }
+
+            target.disabled = true;
+            const { error } = await supabase.from('morning_open_dates')
+                .update({ open_time: openTime, close_time: closeTime })
+                .eq('open_date', date);
+            if (error) {
+                alert(`Nem sikerült módosítani az időpontot: ${error.message}`);
+                target.disabled = false;
+                return;
+            }
+            alert('Az egyedi délelőtti időpont módosítva.');
+            location.reload();
+        }));
+
+        document.querySelectorAll('.del-morning-open-date').forEach(button => button.addEventListener('click', async (e) => {
+            const date = (e.currentTarget as HTMLElement).dataset.date;
+            if (!date || !confirm('Biztosan törlöd ezt az egyedi délelőtti nyitvatartást?')) return;
+            const { error } = await supabase.from('morning_open_dates').delete().eq('open_date', date);
+            if (error) {
+                alert(`Nem sikerült törölni a dátumot: ${error.message}`);
+                return;
+            }
             location.reload();
         }));
 
@@ -693,6 +1058,8 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
     .animate-fade-in { animation: fadeIn 0.3s ease-out; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
-    :global(#admin-calendar-container .flatpickr-calendar) { box-shadow: none !important; border: none !important; width: 100% !important; background: transparent !important; }
-    :global(#admin-calendar-container .flatpickr-day.selected) { background: #db2777 !important; border-color: #db2777 !important; border-radius: 12px !important; }
+    :global(#admin-calendar-container .flatpickr-calendar),
+    :global(#morning-calendar-container .flatpickr-calendar) { box-shadow: none !important; border: none !important; width: 100% !important; background: transparent !important; }
+    :global(#admin-calendar-container .flatpickr-day.selected),
+    :global(#morning-calendar-container .flatpickr-day.selected) { background: #db2777 !important; border-color: #db2777 !important; border-radius: 12px !important; }
 </style>

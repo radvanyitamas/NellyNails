@@ -10,6 +10,8 @@ import { supabase } from '../lib/supabase';
 // ==========================================
 const { data: settingsData } = await supabase.from('site_settings').select('*');
 const { data: openingHours } = await supabase.from('opening_hours').select('*').order('day_id');
+const { data: morningOpeningHours } = await supabase.from('morning_opening_hours').select('*').order('day_id');
+const { data: morningOpenDates } = await supabase.from('morning_open_dates').select('open_date, open_time, close_time');
 const { data: closedDatesData } = await supabase.from('closed_dates').select('closed_date, reason');
 
 const { data: categoriesData } = await supabase
@@ -21,8 +23,45 @@ const email = settingsData?.find(s => s.key === 'contact_email')?.value || "nell
 const phone = settingsData?.find(s => s.key === 'contact_phone')?.value || "+36 30 732 8747";
 const address = settingsData?.find(s => s.key === 'contact_address')?.value || "6728 Szeged, Példa utca 1.";
 
-const hoursMap = openingHours || [];
+const morningHoursMap = morningOpeningHours || [];
+const morningOpenDatesMap = morningOpenDates || [];
 const extraClosedDates = closedDatesData || [];
+const todayParts = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Budapest',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+}).formatToParts(new Date());
+const todayISO = `${todayParts.find(part => part.type === 'year')?.value}-${todayParts.find(part => part.type === 'month')?.value}-${todayParts.find(part => part.type === 'day')?.value}`;
+const currentWeekMonday = new Date(`${todayISO}T00:00:00Z`);
+currentWeekMonday.setUTCDate(currentWeekMonday.getUTCDate() - ((currentWeekMonday.getUTCDay() + 6) % 7));
+const currentWeekEnd = new Date(currentWeekMonday);
+currentWeekEnd.setUTCDate(currentWeekEnd.getUTCDate() + 6);
+const currentWeekEndISO = currentWeekEnd.toISOString().slice(0, 10);
+const currentWeekMorningOpenDates = morningOpenDatesMap.filter(openDate =>
+  openDate.open_date >= currentWeekMonday.toISOString().slice(0, 10)
+  && openDate.open_date <= currentWeekEndISO
+);
+const visibleMorningOpenDates = morningOpenDatesMap
+  .filter(openDate => openDate.open_date >= todayISO)
+  .sort((a, b) => a.open_date.localeCompare(b.open_date));
+const hoursMap = (openingHours || []).map(day => {
+  const weekdayDate = new Date(currentWeekMonday);
+  weekdayDate.setUTCDate(weekdayDate.getUTCDate() + day.day_id - 1);
+  const weekdayDateISO = weekdayDate.toISOString().slice(0, 10);
+  const morningOverride = currentWeekMorningOpenDates.find(openDate => openDate.open_date === weekdayDateISO);
+  const isClosedThisWeek = extraClosedDates.some(closedDate => closedDate.closed_date === weekdayDateISO);
+  const weeklyMorning = morningHoursMap.find(morning => morning.day_id === day.day_id);
+  return {
+    ...day,
+    is_closed: day.is_closed || isClosedThisWeek,
+    morning: morningOverride
+      ? { open_time: morningOverride.open_time, close_time: morningOverride.close_time, is_closed: false }
+      : isClosedThisWeek && weeklyMorning
+        ? { ...weeklyMorning, is_closed: true }
+        : weeklyMorning
+  };
+});
 const categoriesWithPrices = categoriesData || [];
 
 const allPricesFlattened = categoriesWithPrices.flatMap(cat => 
@@ -79,23 +118,44 @@ const allPricesFlattened = categoriesWithPrices.flatMap(cat =>
           <h3 class="text-lg md:text-xl font-bold mb-4 md:mb-6 text-slate-800 flex items-center">
             <span class="w-2 h-2 bg-pink-500 rounded-full mr-3"></span> Nyitvatartás
           </h3>
-          <div class="space-y-3">
+          <div class="grid grid-cols-[4.5rem_minmax(4.5rem,1fr)_minmax(4.5rem,1fr)] gap-x-2">
+            <div class="border-b border-slate-200 pb-2"></div>
+            <div class="border-b border-slate-200 pb-2 text-right text-[9px] font-bold uppercase tracking-wide text-slate-400">Délelőtt</div>
+            <div class="border-b border-slate-200 pb-2 text-right text-[9px] font-bold uppercase tracking-wide text-slate-400">Délután</div>
             {hoursMap.map((day) => (
-              <div class="flex justify-between border-b border-slate-200 pb-2 text-sm">
-                <span class={day.is_closed ? "text-slate-400" : "text-slate-600"}>{day.day_name}</span>
-                <span class={day.is_closed ? "text-red-400 font-medium" : "text-slate-900 font-bold"}>
-                  {day.is_closed ? "Zárva" : `${day.open_time} - ${day.close_time}`}
+              <>
+                <span class={`border-b border-slate-200 py-2 text-xs ${day.is_closed ? "text-slate-400" : "text-slate-600"}`}>{day.day_name}</span>
+                <span class={`border-b border-slate-200 py-2 text-right text-xs whitespace-nowrap ${!day.morning || day.morning.is_closed ? "text-red-400 font-medium" : "text-slate-900 font-bold"}`}>
+                  {!day.morning || day.morning.is_closed ? "Zárva" : `${day.morning.open_time.slice(0, 5)} - ${day.morning.close_time.slice(0, 5)}`}
                 </span>
-              </div>
+                <span class={`border-b border-slate-200 py-2 text-right text-xs whitespace-nowrap ${day.is_closed ? "text-red-400 font-medium" : "text-slate-900 font-bold"}`}>
+                  {day.is_closed ? "Zárva" : `${day.open_time.slice(0, 5)} - ${day.close_time.slice(0, 5)}`}
+                </span>
+              </>
             ))}
           </div>
+          {visibleMorningOpenDates.length > 0 && (
+            <div class="mt-5 border-t border-slate-200 pt-4">
+              <h4 class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2">Egyedi Nyitvatartási időpontok</h4>
+              <ul class="space-y-2 text-sm">
+                {visibleMorningOpenDates.map((openDate) => (
+                  <li class="flex justify-between gap-4">
+                    <span class="text-slate-600">
+                      {new Date(`${openDate.open_date}T12:00:00`).toLocaleDateString('hu-HU', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                    </span>
+                    <span class="font-bold text-slate-900 whitespace-nowrap">{openDate.open_time.slice(0, 5)} - {openDate.close_time.slice(0, 5)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </div>
 
       <!-- Jobb oldali oszlop: Foglalási űrlap és naptár -->
       <div id="idopont" class="bg-slate-50 p-6 md:p-12 rounded-[2rem] md:rounded-[2.5rem] border border-pink-100 shadow-xl relative overflow-hidden scroll-mt-28 md:scroll-mt-36 z-20">
         
-        <form id="booking-form" class="space-y-5 md:space-y-6" data-hours={JSON.stringify(hoursMap)} data-closed={JSON.stringify(extraClosedDates)} data-prices={JSON.stringify(allPricesFlattened)}>
+        <form id="booking-form" class="space-y-5 md:space-y-6" data-hours={JSON.stringify(openingHours || [])} data-morning-hours={JSON.stringify(morningHoursMap)} data-morning-open-dates={JSON.stringify(morningOpenDatesMap)} data-closed={JSON.stringify(extraClosedDates)} data-prices={JSON.stringify(allPricesFlattened)}>
           
           <div class="space-y-4">
             <!-- Szolgáltatás legördülő lista (text-base prevenálja a mobil zoomot) -->
@@ -197,22 +257,57 @@ function initBookingSystem() {
   const calendarContainer = document.getElementById('calendar-container');
 
   const hoursArray = JSON.parse(form.dataset.hours || '[]');
+  const morningHoursArray = JSON.parse(form.dataset.morningHours || '[]');
+  const morningOpenDatesArray = JSON.parse(form.dataset.morningOpenDates || '[]');
   const closedDatesArray = JSON.parse(form.dataset.closed || '[]'); 
 
-  let bookedDateStrings = [];
+  let bookedSlots = [];
+  let bookedSlotsLoadFailed = false;
   let fpInstance = null;
   let selectedDateObj = null;
 
   async function fetchBookedSlots() {
     try {
       const resp = await fetch('/api/get-slots');
-      if (resp.ok) {
-        const data = await resp.json();
-        bookedDateStrings = data.map(d => d.replace(/([+-]\d{2}:\d{2}|Z)$/, ''));
-      }
+      if (!resp.ok) throw new Error(`A foglalások lekérése sikertelen (${resp.status}).`);
+      bookedSlots = await resp.json();
     } catch (e) { 
+      bookedSlotsLoadFailed = true;
       console.error(e);
     }
+  }
+
+  function getOpenIntervals(day, selectedISODate) {
+    const isClosedDay = closedDatesArray.some(d => d.closed_date === selectedISODate);
+    const jsDay = day.getDay();
+    const dbDayId = jsDay === 0 ? 7 : jsDay;
+    const afternoon = hoursArray.find(d => d.day_id === dbDayId);
+    const morningOverride = morningOpenDatesArray.find(d => d.open_date === selectedISODate);
+    const morning = morningOverride || morningHoursArray.find(d => d.day_id === dbDayId);
+    const intervals = [];
+
+    if (morning && (morningOverride || !morning.is_closed)) {
+      intervals.push({ label: 'Délelőtt', open_time: morning.open_time, close_time: morning.close_time });
+    }
+    if (!isClosedDay && afternoon && !afternoon.is_closed) {
+      intervals.push({ label: 'Délután', open_time: afternoon.open_time, close_time: afternoon.close_time });
+    }
+    if (isClosedDay && !morningOverride) return [];
+    return intervals;
+  }
+
+  function timeToMinutes(time) {
+    const [hour, minute] = time.split(':').map(Number);
+    return hour * 60 + minute;
+  }
+
+  function hasBookingConflict(startMinutes, durationMinutes, dateBookings) {
+    const requestedEnd = startMinutes + durationMinutes;
+    return dateBookings.some(booking => {
+      const bookedStart = timeToMinutes(booking.booking_date.slice(11, 16));
+      const bookedEnd = bookedStart + (booking.duration_minutes || 180);
+      return startMinutes < bookedEnd && requestedEnd > bookedStart;
+    });
   }
 
   function getSelectedDuration() {
@@ -222,49 +317,24 @@ function initBookingSystem() {
   }
 
   function isDayFullyBooked(day) {
+    if (bookedSlotsLoadFailed) return true;
     const year = day.getFullYear();
     const month = String(day.getMonth() + 1).padStart(2, '0');
     const date = String(day.getDate()).padStart(2, '0');
     const selectedISODate = `${year}-${month}-${date}`;
     
-    const customClosedInfo = closedDatesArray.find(d => d.closed_date === selectedISODate);
-    if (customClosedInfo) return true;
-
-    const jsDay = day.getDay();
-    const dbDayId = jsDay === 0 ? 7 : jsDay;
-    const dbConfig = hoursArray.find(d => d.day_id === dbDayId);
-    const dayConfig = dbConfig || { is_closed: false, open_time: '15:30:00', close_time: '17:00:00' };
-
-    if (dayConfig.is_closed) return true;
-
-    const dayBookings = bookedDateStrings.filter(bStr => bStr.startsWith(selectedISODate));
-
-    const startHour = parseInt(dayConfig.open_time.split(':')[0], 10);
-    const startMin = parseInt(dayConfig.open_time.split(':')[1], 10);
-    const endHour = parseInt(dayConfig.close_time.split(':')[0], 10);
-    const endMin = parseInt(dayConfig.close_time.split(':')[1], 10);
-    
-    const openTotalMins = startHour * 60 + startMin;
-    const closeTotalMins = endHour * 60 + endMin;
+    const intervals = getOpenIntervals(day, selectedISODate);
+    if (intervals.length === 0) return true;
+    const dayBookings = bookedSlots.filter(booking => booking.booking_date.startsWith(selectedISODate));
     const durationMins = getSelectedDuration();
-
-    let availableSlotsCount = 0;
-
-    for (let slotMins = openTotalMins; slotMins <= closeTotalMins; slotMins += 30) {
-      let isConflict = false;
-      if (dayBookings.length === 0) {
-        availableSlotsCount++;
-        continue;
+    return !intervals.some(interval => {
+      const openMinutes = timeToMinutes(interval.open_time);
+      const closeMinutes = timeToMinutes(interval.close_time);
+      for (let slotMinutes = openMinutes; slotMinutes <= closeMinutes; slotMinutes += 30) {
+        if (!hasBookingConflict(slotMinutes, durationMins, dayBookings)) return true;
       }
-      dayBookings.forEach(bStr => {
-        const bHour = parseInt(bStr.substring(11, 13), 10);
-        const bMin = parseInt(bStr.substring(14, 16), 10);
-        const bTotalMins = bHour * 60 + bMin;
-        if (Math.abs(slotMins - bTotalMins) < durationMins) isConflict = true;
-      });
-      if (!isConflict) availableSlotsCount++;
-    }
-    return availableSlotsCount === 0;
+      return false;
+    });
   }
 
   function generateSlots(day) {
@@ -276,67 +346,53 @@ function initBookingSystem() {
     const date = String(day.getDate()).padStart(2, '0');
     const selectedISODate = `${year}-${month}-${date}`;
     
-    const customClosedInfo = closedDatesArray.find(d => d.closed_date === selectedISODate);
-    
-    if (customClosedInfo) {
-        const reasonText = customClosedInfo.reason ? `: ${customClosedInfo.reason}` : '';
-        slotsDiv.innerHTML = `<p class="col-span-2 sm:col-span-4 text-center text-red-500 py-6 bg-red-50 rounded-2xl border border-red-100 italic text-sm font-semibold shadow-inner">Ezen a napon zárva tartunk${reasonText}.</p>`;
-        selectionArea.classList.remove('hidden');
-        return;
-    }
-
-    const jsDay = day.getDay();
-    const dbDayId = jsDay === 0 ? 7 : jsDay;
-    const dbConfig = hoursArray.find(d => d.day_id === dbDayId);
-    const dayConfig = dbConfig || { is_closed: false, open_time: '15:30:00', close_time: '17:00:00' };
-
-    if (dayConfig.is_closed) {
-        slotsDiv.innerHTML = '<p class="col-span-2 sm:col-span-4 text-center text-red-500 py-6 bg-red-50 rounded-2xl border border-red-100 italic text-sm font-semibold shadow-inner">Ezen a napon zárva tartunk.</p>';
-        selectionArea.classList.remove('hidden');
-        return;
-    }
-
     selectionArea.classList.remove('hidden');
-
-    const startHour = parseInt(dayConfig.open_time.split(':')[0], 10);
-    const startMin = parseInt(dayConfig.open_time.split(':')[1], 10);
-    const endHour = parseInt(dayConfig.close_time.split(':')[0], 10);
-    const endMin = parseInt(dayConfig.close_time.split(':')[1], 10);
-    
-    const openTotalMins = startHour * 60 + startMin;
-    const closeTotalMins = endHour * 60 + endMin;
-    const durationMins = getSelectedDuration();
-    
-    const dayBookings = bookedDateStrings.filter(bStr => bStr.startsWith(selectedISODate));
-    
-    let availableSlotsCount = 0;
-    const tempSlots = [];
-
-    for (let slotMins = openTotalMins; slotMins <= closeTotalMins; slotMins += 30) {
-      const h = Math.floor(slotMins / 60);
-      const m = slotMins % 60;
-      const formattedH = h.toString().padStart(2, '0');
-      const formattedM = m === 0 ? '00' : m.toString();
-      const slotValue = `${selectedISODate}T${formattedH}:${formattedM}:00`;
-
-      let isConflict = false;
-      dayBookings.forEach(bStr => {
-        const bHour = parseInt(bStr.substring(11, 13), 10);
-        const bMin = parseInt(bStr.substring(14, 16), 10);
-        const bTotalMins = bHour * 60 + bMin;
-        if (Math.abs(slotMins - bTotalMins) < durationMins) isConflict = true;
-      });
-
-      if (!isConflict) availableSlotsCount++;
-      tempSlots.push({ slotValue, formattedText: `${formattedH}:${formattedM}`, isBlocked: isConflict });
+    if (finalInput) finalInput.value = '';
+    if (bookedSlotsLoadFailed) {
+      slotsDiv.innerHTML = '<p class="col-span-2 sm:col-span-4 text-center text-red-500 py-6 bg-red-50 rounded-2xl border border-red-100 italic text-sm font-semibold shadow-inner">Nem sikerült betölteni a foglaltságot. Kérlek, próbáld újra később.</p>';
+      return;
     }
+    const intervals = getOpenIntervals(day, selectedISODate);
+    const closedDate = closedDatesArray.find(d => d.closed_date === selectedISODate);
+    if (intervals.length === 0) {
+      const reasonText = closedDate?.reason ? `: ${closedDate.reason}` : '';
+      slotsDiv.innerHTML = `<p class="col-span-2 sm:col-span-4 text-center text-red-500 py-6 bg-red-50 rounded-2xl border border-red-100 italic text-sm font-semibold shadow-inner">Ezen a napon zárva tartunk${reasonText}.</p>`;
+      return;
+    }
+
+    const durationMins = getSelectedDuration();
+    const dayBookings = bookedSlots.filter(booking => booking.booking_date.startsWith(selectedISODate));
+    let availableSlotsCount = 0;
+    const tempSlots = intervals.flatMap(interval => {
+      const openMinutes = timeToMinutes(interval.open_time);
+      const closeMinutes = timeToMinutes(interval.close_time);
+      const slots = [];
+
+      for (let slotMinutes = openMinutes; slotMinutes <= closeMinutes; slotMinutes += 30) {
+        const hour = String(Math.floor(slotMinutes / 60)).padStart(2, '0');
+        const minute = String(slotMinutes % 60).padStart(2, '0');
+        const slotValue = `${selectedISODate}T${hour}:${minute}:00`;
+        const isBlocked = hasBookingConflict(slotMinutes, durationMins, dayBookings);
+        if (!isBlocked) availableSlotsCount++;
+        slots.push({ slotValue, formattedText: `${hour}:${minute}`, label: interval.label, isBlocked });
+      }
+      return slots;
+    });
 
     if (availableSlotsCount === 0) {
         slotsDiv.innerHTML = '<p class="col-span-2 sm:col-span-4 text-center text-red-500 py-6 bg-red-50 rounded-2xl border border-red-100 italic text-sm font-semibold shadow-inner">Erre a napra már minden időpont betelt.</p>';
         return;
     }
 
+    let activePeriod = '';
     tempSlots.forEach(function(slot) {
+        if (slot.label !== activePeriod) {
+          activePeriod = slot.label;
+          const heading = document.createElement('p');
+          heading.className = 'col-span-2 sm:col-span-4 pt-2 text-xs font-bold uppercase tracking-widest text-slate-400';
+          heading.textContent = slot.label;
+          slotsDiv.appendChild(heading);
+        }
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = slot.formattedText;
@@ -384,8 +440,11 @@ function initBookingSystem() {
           const dateISO = `${localYear}-${localMonth}-${localDay}`;
 
           const matchClosed = closedDatesArray.find(function(d) { return d.closed_date === dateISO; });
+          const morningOverride = morningOpenDatesArray.find(function(d) { return d.open_date === dateISO; });
           
-          if (matchClosed) {
+          if (morningOverride) {
+            dayElem.classList.add('custom-morning-open-day');
+          } else if (matchClosed) {
             dayElem.classList.add('custom-closed-day');
           } else if (isDayFullyBooked(dayElem.dateObj)) {
             dayElem.classList.add('custom-fully-booked-day');
@@ -510,5 +569,12 @@ document.addEventListener('astro:page-load', initBookingSystem);
       color: white !important;
       border-color: #ef4444 !important;
       text-decoration: line-through !important;
+  }
+
+  :global(.custom-morning-open-day) {
+      color: #db2777 !important;
+      background-color: #fce7f3 !important;
+      border: 1px solid #f9a8d4 !important;
+      border-radius: 12px !important;
   }
 </style>

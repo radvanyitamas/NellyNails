@@ -127,3 +127,15 @@ INSERT INTO site_settings (key, value) VALUES
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
 
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancel_token UUID DEFAULT gen_random_uuid();
+
+## Délelőtti időpontfoglalás
+
+A délelőtti és délutáni rend külön adatbázistáblában tárolódik: a meglévő `opening_hours` marad a délutáni heti rend, a `morning_opening_hours` az önállóan zárható heti délelőtti idősáv. Az egyedileg megnyitott délelőttök dátumát és időtartamát a `morning_open_dates` tárolja.
+
+Az új táblák létrehozásához futtasd le a Supabase SQL Editorban a [`database/migrations/20261229_add_morning_availability.sql`](./database/migrations/20261229_add_morning_availability.sql) migrációt. Alapállapotban a heti délelőtti idősáv minden nap zárva van (09:00–12:00 idővel); az adminfelületen havonta kiválasztható egy konkrét szerda vagy más dátum. Később a heti délelőtti idősáv napokra külön bekapcsolható, illetve módosítható.
+
+## Foglalási emlékeztető e-mail
+
+A függőben lévő és megerősített foglalásokhoz a Vercel Cron óránként ellenőrzi a következő 24 órát, és az időpont előtt körülbelül 24 órával emlékeztetőt küld a vendégnek. A levél tartalmazza az időpontot, a szalon címét és a lemondási hivatkozást. A sikeresen elküldött emlékeztetőt a `bookings.reminder_sent_at` mező jelöli, így a következő futások nem küldik ki újra.
+
+Az élesítés előtt futtasd le a Supabase SQL Editorban a [`database/migrations/20261229_add_booking_reminders.sql`](./database/migrations/20261229_add_booking_reminders.sql) migrációt. A Vercel projekt környezeti változói között legyen beállítva a `CRON_SECRET` titkos értéke és a már használt `RESEND_API_KEY`. A cron konfigurációja a [`vercel.json`](./vercel.json) fájlban található. A 24 óránál rövidebb idővel előre létrehozott foglalásokhoz nem küld emlékeztetőt.

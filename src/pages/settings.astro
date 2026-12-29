@@ -7,6 +7,7 @@ import Layout from '../layouts/Layout.astro';
 import { supabase } from '../lib/supabase';
 
 const { data: hours } = await supabase.from('opening_hours').select('*').order('day_id');
+const { data: morningHours } = await supabase.from('morning_opening_hours').select('*').order('day_id');
 const { data: settings } = await supabase.from('site_settings').select('*');
 
 const email = settings?.find(s => s.key === 'contact_email')?.value;
@@ -70,6 +71,25 @@ const address = settings?.find(s => s.key === 'contact_address')?.value;
           <button type="submit" class="w-full mt-6 bg-stone-800 text-white py-3 rounded-xl font-bold hover:bg-black transition-colors active:scale-[0.98]">Időpontok frissítése</button>
         </form>
       </section>
+
+      <section class="bg-white p-6 md:p-8 rounded-3xl border border-stone-200 shadow-sm lg:col-span-2">
+        <h2 class="text-lg md:text-xl font-bold mb-6">Heti délelőtti nyitvatartás</h2>
+        <form id="morning-hours-form" class="space-y-2">
+          {morningHours?.map((day) => (
+            <div class="flex flex-wrap items-center gap-2 p-2 border-b border-stone-50">
+              <span class="w-20 md:w-24 font-medium text-xs md:text-sm flex-shrink-0">{day.day_name}</span>
+              <input type="time" name={`morning_open_${day.day_id}`} value={day.open_time.slice(0, 5)} data-morning-day={day.day_id} class="morning-setting-time border p-1 rounded-md text-center text-xs md:text-sm" disabled={day.is_closed} required />
+              <span class="text-stone-400">-</span>
+              <input type="time" name={`morning_close_${day.day_id}`} value={day.close_time.slice(0, 5)} data-morning-day={day.day_id} class="morning-setting-time border p-1 rounded-md text-center text-xs md:text-sm" disabled={day.is_closed} required />
+              <label class="flex items-center gap-1 ml-auto cursor-pointer">
+                <input type="checkbox" name={`morning_closed_${day.day_id}`} checked={day.is_closed} data-morning-day={day.day_id} class="morning-setting-closed w-4 h-4" />
+                <span class="text-[10px] md:text-xs text-stone-500">Zárva</span>
+              </label>
+            </div>
+          ))}
+          <button type="submit" class="w-full mt-6 bg-pink-600 text-white py-3 rounded-xl font-bold hover:bg-pink-700 transition-colors active:scale-[0.98]">Délelőtti időpontok frissítése</button>
+        </form>
+      </section>
     </div>
   </main>
 </Layout>
@@ -102,5 +122,43 @@ const address = settings?.find(s => s.key === 'contact_address')?.value;
     }
     alert('Nyitvatartás frissítve!');
     window.location.reload();
+  });
+
+  document.getElementById('morning-hours-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const formData = new FormData(form);
+
+    for (let i = 1; i <= 7; i++) {
+      const openTime = formData.get(`morning_open_${i}`)?.toString();
+      const closeTime = formData.get(`morning_close_${i}`)?.toString();
+      const isClosed = formData.get(`morning_closed_${i}`) === 'on';
+      if (!isClosed && (!openTime || !closeTime || openTime >= closeTime)) {
+        alert('Ellenőrizd a délelőtti nyitási és zárási időket!');
+        return;
+      }
+
+      const { error } = await supabase.from('morning_opening_hours').update({
+        open_time: openTime,
+        close_time: closeTime,
+        is_closed: isClosed
+      }).eq('day_id', i);
+      if (error) {
+        alert(`Nem sikerült menteni a délelőtti nyitvatartást: ${error.message}`);
+        return;
+      }
+    }
+
+    alert('Délelőtti nyitvatartás frissítve!');
+    window.location.reload();
+  });
+
+  document.querySelectorAll('.morning-setting-closed').forEach(checkbox => {
+    checkbox.addEventListener('change', (e) => {
+      const target = e.target as HTMLInputElement;
+      document.querySelectorAll(`.morning-setting-time[data-morning-day="${target.dataset.morningDay}"]`).forEach(input => {
+        (input as HTMLInputElement).disabled = target.checked;
+      });
+    });
   });
 </script>
