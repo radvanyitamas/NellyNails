@@ -271,7 +271,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                     <div class="bg-slate-900 rounded-[3.5rem] p-12 text-white shadow-2xl relative overflow-hidden">
                         <h2 class="text-3xl font-serif font-bold mb-6">Új kategória hozzáadása</h2>
                         <div class="flex flex-col md:flex-row gap-4 relative z-10">
-                            <input type="text" id="new-cat-name" placeholder="Pl: Gél Lakk, Műköröm építés..." class="flex-1 p-5 rounded-2xl bg-white/10 border-none ring-1 ring-white/20 outline-none text-white focus:ring-2 focus:ring-pink-500 transition-all" />
+                            <input type="text" id="new-cat-name" placeholder="Pl: Géllakk, Műköröm építés..." class="flex-1 p-5 rounded-2xl bg-white/10 border-none ring-1 ring-white/20 outline-none text-white focus:ring-2 focus:ring-pink-500 transition-all" />
                             <button id="add-cat-btn" class="px-10 py-5 bg-pink-600 text-white font-bold rounded-2xl hover:bg-pink-500 transition-all shadow-xl active:scale-95">Létrehozás</button>
                         </div>
                     </div>
@@ -440,6 +440,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                             </div>
                         </form>
                         <h3 class="text-lg font-bold mt-10 mb-4">Egyedi időpontok</h3>
+                        <p class="mb-4 text-xs text-slate-500">Ha a nyitási és zárási idő megegyezik (például 09:00–09:00), csak az az egy kezdési időpont foglalható.</p>
                         {morningOpenDates.length === 0 ? (
                             <p class="text-slate-400 text-sm italic">Nincs beállítva egyedi időpont.</p>
                         ) : (
@@ -455,8 +456,8 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                                                 <span>-</span>
                                                 <input type="time" value={item.close_time.slice(0, 5)} data-date={item.open_date} data-time="close" aria-label="Délelőtti zárás" class="morning-open-date-time w-full min-w-0 p-2 rounded-lg ring-1 ring-slate-200 text-sm" required />
                                             </div>
-                                            <button class="w-full whitespace-nowrap px-3 py-2 bg-pink-600 text-white rounded-xl text-xs font-bold sm:w-auto" data-date={item.open_date}>Idő mentése</button>
-                                            <button class="w-full whitespace-nowrap px-3 py-2 bg-red-50 text-red-500 rounded-xl text-xs font-bold sm:w-auto" data-date={item.open_date}>Törlés</button>
+                                            <button type="button" class="save-morning-open-date w-full whitespace-nowrap px-3 py-2 bg-pink-600 text-white rounded-xl text-xs font-bold sm:w-auto" data-date={item.open_date}>Idő mentése</button>
+                                            <button type="button" class="del-morning-open-date w-full whitespace-nowrap px-3 py-2 bg-red-50 text-red-500 rounded-xl text-xs font-bold sm:w-auto" data-date={item.open_date}>Törlés</button>
                                         </div>
                                     </div>
                                 ))}
@@ -562,8 +563,11 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         months: { shorthand: ["Jan", "Feb", "Már", "Ápr", "Máj", "Jún", "Júl", "Aug", "Szep", "Okt", "Nov", "Dec"], longhand: ["Január", "Február", "Március", "Április", "Május", "Június", "Július", "Augusztus", "Szeptember", "Október", "November", "December"] },
         firstDayOfWeek: 1, ordinal: () => "."
     };
+    const flatpickr = (window as Window & {
+        flatpickr?: (selector: string, options: Record<string, unknown>) => unknown;
+    }).flatpickr;
 
-    function formatUploadError(error: unknown): string {
+    function formatErrorDetails(error: unknown): string {
         if (typeof error === 'string' && error.trim()) return error;
         if (typeof error !== 'object' || error === null) return 'Ismeretlen hiba történt.';
 
@@ -581,7 +585,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
     }
 
     // Amikor a DOM teljesen betöltődött, lefutnak a kliens oldali eseménykezelők
-    document.addEventListener('DOMContentLoaded', () => {
+    const initializeAdmin = () => {
         const tabs = document.querySelectorAll('.tab-btn');
         const sections = document.querySelectorAll('.admin-section');
         const navContainer = document.getElementById('admin-nav-container');
@@ -891,7 +895,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                 const cleanupMessage = cleanupFailed
                     ? ' A képfájl esetleg a tárhelyen maradt, ellenőrizd a galériát.'
                     : '';
-                alert(`Nem sikerült feltölteni a képet: ${formatUploadError(error)}${cleanupMessage}`);
+                alert(`Nem sikerült feltölteni a képet: ${formatErrorDetails(error)}${cleanupMessage}`);
             } finally {
                 btn.disabled = false;
                 btn.innerText = 'Kép tömörítése és mentése';
@@ -914,18 +918,21 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         firstMorningDate.setDate(firstMorningDate.getDate() + 2);
 
         // Többnapos délelőtti nyitvatartás-választó naptár inicializálása
-        // @ts-ignore
-        flatpickr("#morning-open-calendar", {
-            inline: true,
-            appendTo: document.getElementById('morning-calendar-container'),
-            locale: hu,
-            mode: "multiple",
-            dateFormat: "Y-m-d",
-            minDate: firstMorningDate,
-            onChange: (_selectedDates: Date[], dateStr: string) => {
-                selectedMorningOpenDates = dateStr ? dateStr.split(", ").map(d => d.trim()) : [];
-            }
-        });
+        if (typeof flatpickr === 'function') {
+            flatpickr("#morning-open-calendar", {
+                inline: true,
+                appendTo: document.getElementById('morning-calendar-container'),
+                locale: hu,
+                mode: "multiple",
+                dateFormat: "Y-m-d",
+                minDate: firstMorningDate,
+                onChange: (_selectedDates: Date[], dateStr: string) => {
+                    selectedMorningOpenDates = dateStr ? dateStr.split(", ").map(d => d.trim()) : [];
+                }
+            });
+        } else {
+            console.error('A dátumválasztó nem töltődött be; az admin dátumválasztó funkciói nem használhatók.');
+        }
 
         document.getElementById('morning-open-date-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -936,21 +943,31 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
 
             const openTime = (document.getElementById('morning-open-time') as HTMLInputElement).value;
             const closeTime = (document.getElementById('morning-close-time') as HTMLInputElement).value;
-            if (!openTime || !closeTime || openTime >= closeTime) {
-                alert('A zárási időnek a nyitási idő után kell lennie.');
+            if (!openTime || !closeTime || openTime > closeTime) {
+                alert('A zárási idő nem lehet korábban a nyitási időnél.');
                 return;
             }
 
             const submitButton = document.getElementById('morning-open-date-submit') as HTMLButtonElement;
             submitButton.disabled = true;
-            const rows = selectedMorningOpenDates.map(open_date => ({ open_date, open_time: openTime, close_time: closeTime }));
-            const { error } = await supabase.from('morning_open_dates').upsert(rows, { onConflict: 'open_date' });
-            if (error) {
-                alert(`Nem sikerült menteni a dátumokat: ${error.message}`);
+            const originalText = submitButton.textContent || 'Kijelölt délelőttök megnyitása';
+            submitButton.textContent = 'Mentés...';
+            try {
+                const rows = selectedMorningOpenDates.map(open_date => ({ open_date, open_time: openTime, close_time: closeTime }));
+                const { error } = await supabase.from('morning_open_dates').upsert(rows, { onConflict: 'open_date' });
+                if (error) {
+                    console.error('Egyedi délelőtti időpontok mentési hibája:', error);
+                    alert(`Nem sikerült menteni a dátumokat: ${formatErrorDetails(error)}`);
+                    return;
+                }
+                location.reload();
+            } catch (error: unknown) {
+                console.error('Váratlan hiba az egyedi délelőtti időpontok mentésekor:', error);
+                alert(`Nem sikerült menteni a dátumokat: ${formatErrorDetails(error)}`);
+            } finally {
                 submitButton.disabled = false;
-                return;
+                submitButton.textContent = originalText;
             }
-            location.reload();
         });
 
         document.querySelectorAll('.save-morning-open-date').forEach(button => button.addEventListener('click', async (e) => {
@@ -962,50 +979,88 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                 .filter((input): input is HTMLInputElement => (input as HTMLInputElement).dataset.date === date);
             const openTime = dateInputs.find(input => input.dataset.time === 'open')?.value;
             const closeTime = dateInputs.find(input => input.dataset.time === 'close')?.value;
-            if (!openTime || !closeTime || openTime >= closeTime) {
-                alert('A zárási időnek a nyitási idő után kell lennie.');
+            if (!openTime || !closeTime || openTime > closeTime) {
+                alert('A zárási idő nem lehet korábban a nyitási időnél.');
                 return;
             }
 
             target.disabled = true;
-            const { error } = await supabase.from('morning_open_dates')
-                .update({ open_time: openTime, close_time: closeTime })
-                .eq('open_date', date);
-            if (error) {
-                alert(`Nem sikerült módosítani az időpontot: ${error.message}`);
+            const originalText = target.textContent || 'Idő mentése';
+            target.textContent = 'Mentés...';
+            try {
+                const { data, error } = await supabase.from('morning_open_dates')
+                    .update({ open_time: openTime, close_time: closeTime })
+                    .eq('open_date', date)
+                    .select('open_date')
+                    .maybeSingle();
+                if (error) {
+                    console.error(`Egyedi délelőtti időpont módosítási hibája (${date}):`, error);
+                    alert(`Nem sikerült módosítani az időpontot: ${formatErrorDetails(error)}`);
+                    return;
+                }
+                if (!data) {
+                    console.error(`Az egyedi délelőtti időponthoz nem történt adatbázis-módosítás (${date}).`);
+                    alert('Nem történt módosítás: az egyedi időpont nem található vagy nincs jogosultság a módosításához.');
+                    return;
+                }
+                alert('Az egyedi időpont módosítva.');
+                location.reload();
+            } catch (error: unknown) {
+                console.error(`Váratlan hiba az egyedi délelőtti időpont módosításakor (${date}):`, error);
+                alert(`Nem sikerült módosítani az időpontot: ${formatErrorDetails(error)}`);
+            } finally {
                 target.disabled = false;
-                return;
+                target.textContent = originalText;
             }
-            alert('Az egyedi délelőtti időpont módosítva.');
-            location.reload();
         }));
 
         document.querySelectorAll('.del-morning-open-date').forEach(button => button.addEventListener('click', async (e) => {
-            const date = (e.currentTarget as HTMLElement).dataset.date;
-            if (!date || !confirm('Biztosan törlöd ezt az egyedi délelőtti nyitvatartást?')) return;
-            const { error } = await supabase.from('morning_open_dates').delete().eq('open_date', date);
-            if (error) {
-                alert(`Nem sikerült törölni a dátumot: ${error.message}`);
-                return;
+            const target = e.currentTarget as HTMLButtonElement;
+            const date = target.dataset.date;
+            if (!date || !confirm('Biztosan törlöd ezt az egyedi időpontot? A hozzá tartozó foglalások ettől nem törlődnek.')) return;
+            target.disabled = true;
+            const originalText = target.textContent || 'Törlés';
+            target.textContent = 'Törlés...';
+            try {
+                const { data, error } = await supabase.from('morning_open_dates')
+                    .delete()
+                    .eq('open_date', date)
+                    .select('open_date');
+                if (error) {
+                    console.error(`Egyedi délelőtti időpont törlési hibája (${date}):`, error);
+                    alert(`Nem sikerült törölni a dátumot: ${formatErrorDetails(error)}`);
+                    return;
+                }
+                if (!data?.length) {
+                    console.error(`Az egyedi délelőtti időponthoz nem történt adatbázis-törlés (${date}).`);
+                    alert('Nem történt törlés: az egyedi időpont nem található vagy nincs jogosultság a törléséhez.');
+                    return;
+                }
+                location.reload();
+            } catch (error: unknown) {
+                console.error(`Váratlan hiba az egyedi délelőtti időpont törlésekor (${date}):`, error);
+                alert(`Nem sikerült törölni a dátumot: ${formatErrorDetails(error)}`);
+            } finally {
+                target.disabled = false;
+                target.textContent = originalText;
             }
-            location.reload();
         }));
 
         // Többnapos szabadságválasztó naptár inicializálása
         let selectedDatesArray: string[] = [];
-        
-        // @ts-ignore
-        flatpickr("#admin-multiple-calendar", {
-            inline: true,
-            appendTo: document.getElementById('admin-calendar-container'),
-            locale: hu,
-            mode: "multiple",
-            dateFormat: "Y-m-d",
-            minDate: "today",
-            onChange: (selectedDates: Date[], dateStr: string) => {
-                selectedDatesArray = dateStr ? dateStr.split(", ").map(d => d.trim()) : [];
-            }
-        });
+        if (typeof flatpickr === 'function') {
+            flatpickr("#admin-multiple-calendar", {
+                inline: true,
+                appendTo: document.getElementById('admin-calendar-container'),
+                locale: hu,
+                mode: "multiple",
+                dateFormat: "Y-m-d",
+                minDate: "today",
+                onChange: (selectedDates: Date[], dateStr: string) => {
+                    selectedDatesArray = dateStr ? dateStr.split(", ").map(d => d.trim()) : [];
+                }
+            });
+        }
 
         // Zárvatartó napok rögzítése az adatbázisba
         document.getElementById('admin-closed-date-form')?.addEventListener('submit', async (e) => {
@@ -1053,7 +1108,13 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
             alert("A nap sikeresen eltávolítva!");
             location.reload();
         }));
-    });
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initializeAdmin, { once: true });
+    } else {
+        initializeAdmin();
+    }
 </script>
 
 <style>

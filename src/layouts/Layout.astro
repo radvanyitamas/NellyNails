@@ -17,7 +17,7 @@ interface Props {
 
 const { 
   title, 
-  description = "Professzionális műköröm építés, gél lakk,  egyedi díszítések Szegeden, Baktóban. Biztonságos és gyors online időpontfoglalás Nails by Nellynél!" 
+  description = "Professzionális műköröm építés, géllakk, egyedi díszítések Szegeden, Baktóban. Biztonságos és gyors online időpontfoglalás Nails by Nellynél!"
 } = Astro.props;
 
 // Automatikus kanonikus URL generálása a duplikált tartalmak miatti Google büntetés elkerülésére
@@ -31,7 +31,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site || "https://nailsbyn
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
         
         <!-- SEO 1: Letisztult, duplikációmentes címsor generálás -->
-        <title>{title ? `${title} | Nails by Nelly` : "Nails by Nelly | Műköröm építés és Gél lakk Szeged"}</title>
+        <title>{title ? `${title} | Nails by Nelly` : "Nails by Nelly | Műköröm építés és Géllakk Szeged"}</title>
         <meta name="description" content={description} />
         <link rel="canonical" href={canonicalURL} />
         <meta name="robots" content="index, follow" />

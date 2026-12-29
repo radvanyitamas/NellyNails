@@ -97,13 +97,13 @@ CREATE TABLE IF NOT EXISTS site_settings (
 
 -- Kategóriák beszúrása (fix ID-kkal, hogy a referenciák működjenek)
 INSERT INTO price_categories (id, name, display_order) VALUES 
-('c1111111-1111-1111-1111-111111111111', 'Gél Lakk', 1),
+('c1111111-1111-1111-1111-111111111111', 'Géllakk', 1),
 ('c2222222-2222-2222-2222-222222222222', 'Műköröm Építés', 2)
 ON CONFLICT (id) DO NOTHING;
 
 -- Szolgáltatások beszúrása
 INSERT INTO prices (category_id, service_name, price_value, description, display_order) VALUES 
-('c1111111-1111-1111-1111-111111111111', 'Egyszínű gél lakk', '6.500', 'Erősített alap, 2 hét tartósság', 1),
+('c1111111-1111-1111-1111-111111111111', 'Egyszínű géllakk', '6.500', 'Erősített alap, 2 hét tartósság', 1),
 ('c1111111-1111-1111-1111-111111111111', 'Francia / Ombre', '7.500', 'Klasszikus vagy színátmenetes', 2),
 ('c2222222-2222-2222-2222-222222222222', 'Zselé építés (S)', '9.500', 'Egyszínű, sablonos technika', 1),
 ('c2222222-2222-2222-2222-222222222222', 'Zselé építés (M)', '10.500', 'Extrém forma vagy díszítés nélkül', 2),
@@ -133,6 +133,10 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancel_token UUID DEFAULT gen_rand
 A délelőtti és délutáni rend külön adatbázistáblában tárolódik: a meglévő `opening_hours` marad a délutáni heti rend, a `morning_opening_hours` az önállóan zárható heti délelőtti idősáv. Az egyedileg megnyitott délelőttök dátumát és időtartamát a `morning_open_dates` tárolja.
 
 Az új táblák létrehozásához futtasd le a Supabase SQL Editorban a [`database/migrations/20261229_add_morning_availability.sql`](./database/migrations/20261229_add_morning_availability.sql) migrációt. Alapállapotban a heti délelőtti idősáv minden nap zárva van (09:00–12:00 idővel); az adminfelületen havonta kiválasztható egy konkrét szerda vagy más dátum. Később a heti délelőtti idősáv napokra külön bekapcsolható, illetve módosítható.
+
+A dátumhoz tartozó délelőtti időpontnál a nyitási és zárási idő azonossága egyetlen kezdési időpontot engedélyez. Ehhez futtasd le a [`database/migrations/20261229_allow_single_morning_slot.sql`](./database/migrations/20261229_allow_single_morning_slot.sql) migrációt.
+
+A korábbi „Gél Lakk” elnevezések átírásához futtasd le a [`database/migrations/20261229_normalize_gellakk_labels.sql`](./database/migrations/20261229_normalize_gellakk_labels.sql) migrációt is.
 
 ## Foglalási emlékeztető e-mail
 
