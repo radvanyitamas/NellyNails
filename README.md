@@ -140,6 +140,6 @@ A korábbi „Gél Lakk” elnevezések átírásához futtasd le a [`database/m
 
 ## Foglalási emlékeztető e-mail
 
-A Vercel Schedule naponta 00:01-kor, `Europe/Budapest` időzóna szerint ellenőrzi az adott napra eső függő és megerősített foglalásokat, és emlékeztetőt küld a vendégnek. Hobby csomagban a Vercel legfeljebb 15 perces ütemezési csúszást alkalmazhat. A levél tartalmazza az időpontot, a szalon címét és a lemondási hivatkozást; a még függő foglalásnál megerősítő hivatkozást is. A sikeresen elküldött emlékeztetőt a `bookings.reminder_sent_at` mező jelöli, így nem küldi ki újra.
+A Vercel Schedule naponta 00:01-kor, `Europe/Budapest` időzóna szerint ellenőrzi az adott napra eső függő és megerősített foglalásokat, és emlékeztetőt küld a vendégnek. Hobby csomagban a Vercel legfeljebb 15 perces ütemezési csúszást alkalmazhat. A levél az adminban beállított pontos címet, az időpontot és a lemondási hivatkozást tartalmazza; a még függő foglalásnál megerősítő hivatkozást is. A sikeresen elküldött emlékeztetőt a `bookings.reminder_sent_at` mező jelöli, így nem küldi ki újra.
 
 Az élesítés előtt futtasd le a Supabase SQL Editorban a [`database/migrations/20261229_add_booking_reminders.sql`](./database/migrations/20261229_add_booking_reminders.sql) migrációt. A Vercel projekt környezeti változói között legyen beállítva a `CRON_SECRET` titkos értéke és a már használt `RESEND_API_KEY`. Az ütemezés konfigurációja a [`vercel.json`](./vercel.json) fájlban található.
