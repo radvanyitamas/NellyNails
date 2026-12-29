@@ -81,23 +81,6 @@ export const GET: APIRoute = async ({ request }) => {
     return jsonResponse({ error: 'Az e-mail szolgáltatás nincs konfigurálva.' }, 500);
   }
 
-  const { data: addressSetting, error: addressError } = await supabase
-    .from('site_settings')
-    .select('value')
-    .eq('key', 'contact_address')
-    .maybeSingle();
-
-  if (addressError) {
-    console.error('A szalon pontos címének lekérdezése nem sikerült:', addressError);
-    return jsonResponse({ error: 'Nem sikerült lekérni a szalon címét.' }, 500);
-  }
-
-  const salonAddress = typeof addressSetting?.value === 'string' ? addressSetting.value.trim() : '';
-  if (!salonAddress) {
-    console.error('A site_settings táblában nincs beállítva a contact_address érték.');
-    return jsonResponse({ error: 'A szalon pontos címe nincs beállítva az adminban.' }, 500);
-  }
-
   const now = new Date();
   const today = getLocalDate(now);
   const tomorrow = addCalendarDay(today);
@@ -153,7 +136,7 @@ export const GET: APIRoute = async ({ request }) => {
         from: 'Nails by Nelly <info@nailsbynelly.hu>',
         to: [booking.email],
         subject: '⏰ Emlékeztető: ma időpontod van a Nails by Nellynél',
-        html: getReminderEmailHtml(booking.name, formattedDate, salonAddress, manageLink, confirmLink)
+        html: getReminderEmailHtml(booking.name, formattedDate, manageLink, confirmLink)
       });
 
       if (emailError) {

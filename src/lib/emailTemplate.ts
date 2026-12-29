@@ -3,7 +3,7 @@
 // Ez a fájl a foglalás-megerősítő vendég e-mail HTML-sablonját és foglalási részleteit generálja.
 // Fő funkciók: megerősítő és emlékeztető e-mail sablonok időponttal, helyszínnel és foglaláskezelő linkkel.
 
-const salonAddress = '6721 Szeged, Baktói kiskertek.';
+const salonAddress = '6728, Szeged, Baktói kiskertek 2';
 const salonPhone = '+36 30 732 8747';
 const htmlEntities: Record<string, string> = {
   '&': '&amp;',
@@ -82,7 +82,7 @@ export function getEmailHtml(name: string, date: string, confirmLink: string, ma
   `;
 }
 
-export function getReminderEmailHtml(name: string, date: string, address: string, manageLink: string, confirmLink?: string) {
+export function getReminderEmailHtml(name: string, date: string, manageLink: string, confirmLink?: string) {
   return `
     <!DOCTYPE html>
     <html lang="hu">
@@ -113,7 +113,7 @@ export function getReminderEmailHtml(name: string, date: string, address: string
           <span class="slot-label">Lefoglalt időpont:</span>
           <p class="slot-time">${escapeHtml(date)}</p>
         </div>
-        <p class="text"><b>Helyszín:</b> ${escapeHtml(address)}<br><b>Mobil:</b> ${salonPhone}</p>
+        <p class="text"><b>Helyszín:</b> ${escapeHtml(salonAddress)}<br><b>Mobil:</b> ${salonPhone}</p>
         ${confirmLink ? `
           <p class="text">A foglalásod még nincs megerősítve. A véglegesítéshez kérjük, erősítsd meg az időpontot:</p>
           <a href="${escapeHtml(confirmLink)}" class="button">IDŐPONT MEGERŐSÍTÉSE</a>
