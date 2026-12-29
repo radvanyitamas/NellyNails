@@ -439,9 +439,9 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                                 <button type="submit" id="morning-open-date-submit" class="w-full py-4 bg-pink-600 text-white font-bold rounded-2xl shadow-lg hover:bg-pink-700 transition-all">Kijelölt délelőttök megnyitása</button>
                             </div>
                         </form>
-                        <h3 class="text-lg font-bold mt-10 mb-4">Beállított egyedi délelőttök</h3>
+                        <h3 class="text-lg font-bold mt-10 mb-4">Egyedi időpontok</h3>
                         {morningOpenDates.length === 0 ? (
-                            <p class="text-slate-400 text-sm italic">Nincs beállítva egyedi délelőtti nyitvatartás.</p>
+                            <p class="text-slate-400 text-sm italic">Nincs beállítva egyedi időpont.</p>
                         ) : (
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 {morningOpenDates.map((item) => (
@@ -449,12 +449,14 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                                         <span class="block text-sm font-bold text-slate-700">
                                             {new Date(`${item.open_date}T12:00:00`).toLocaleDateString('hu-HU')}
                                         </span>
-                                        <div class="flex flex-wrap items-center gap-2">
-                                            <input type="time" value={item.open_time.slice(0, 5)} data-date={item.open_date} data-time="open" aria-label="Délelőtti nyitás" class="morning-open-date-time min-w-0 flex-1 p-2 rounded-lg ring-1 ring-slate-200 text-sm" required />
-                                            <span>-</span>
-                                            <input type="time" value={item.close_time.slice(0, 5)} data-date={item.open_date} data-time="close" aria-label="Délelőtti zárás" class="morning-open-date-time min-w-0 flex-1 p-2 rounded-lg ring-1 ring-slate-200 text-sm" required />
-                                            <button class="save-morning-open-date px-3 py-2 bg-pink-600 text-white rounded-xl text-xs font-bold" data-date={item.open_date}>Idő mentése</button>
-                                            <button class="del-morning-open-date px-3 py-2 bg-red-50 text-red-500 rounded-xl text-xs font-bold" data-date={item.open_date}>Törlés</button>
+                                        <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                                            <div class="col-span-2 grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:flex-1">
+                                                <input type="time" value={item.open_time.slice(0, 5)} data-date={item.open_date} data-time="open" aria-label="Délelőtti nyitás" class="morning-open-date-time w-full min-w-0 p-2 rounded-lg ring-1 ring-slate-200 text-sm" required />
+                                                <span>-</span>
+                                                <input type="time" value={item.close_time.slice(0, 5)} data-date={item.open_date} data-time="close" aria-label="Délelőtti zárás" class="morning-open-date-time w-full min-w-0 p-2 rounded-lg ring-1 ring-slate-200 text-sm" required />
+                                            </div>
+                                            <button class="w-full whitespace-nowrap px-3 py-2 bg-pink-600 text-white rounded-xl text-xs font-bold sm:w-auto" data-date={item.open_date}>Idő mentése</button>
+                                            <button class="w-full whitespace-nowrap px-3 py-2 bg-red-50 text-red-500 rounded-xl text-xs font-bold sm:w-auto" data-date={item.open_date}>Törlés</button>
                                         </div>
                                     </div>
                                 ))}
