@@ -1,3 +1,6 @@
+// Ez a fájl egy foglalás törlésére szolgáló DELETE API-végpontot valósít meg.
+// Fő funkciók: azonosító alapján rekord és szolgáltatásadatok lekérése, törlés Supabase-ben, vendég és admin értesítése.
+
 import type { APIRoute } from 'astro';
 import { supabase } from '../../lib/supabase';
 import { Resend } from 'resend';

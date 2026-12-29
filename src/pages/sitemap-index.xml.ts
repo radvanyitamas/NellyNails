@@ -1,3 +1,6 @@
+// Ez a fájl a weboldal XML sitemapját generálja Astro API-végpontként.
+// Fő funkciók: publikus oldalak URL-jeinek és prioritásainak összeállítása, XML válasz és naponta frissülő gyorsítótárazás.
+
 // src/pages/sitemap-index.xml.ts
 import type { APIRoute } from 'astro';
 

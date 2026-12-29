@@ -1,3 +1,6 @@
+// Ez a fájl az árlistában szereplő szolgáltatások adatbázisműveleteit kezeli.
+// Fő funkciók: szolgáltatás létrehozása, módosítása és törlése, valamint a műveletek eredményének JSON válaszban küldése.
+
 import type { APIRoute } from 'astro';
 import { supabase } from '../../lib/supabase';
 

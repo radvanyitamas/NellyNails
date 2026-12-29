@@ -1,3 +1,6 @@
+// Ez a fájl az adminfelület új foglalási űrlapját dolgozza fel.
+// Fő funkciók: kötelező mezők ellenőrzése, minimum dátum és ütközés vizsgálata, foglalás mentése és megerősítő e-mail küldése.
+
 import type { APIRoute } from 'astro';
 import { Resend } from 'resend';
 import { supabase } from '../../../lib/supabase';

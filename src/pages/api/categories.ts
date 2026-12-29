@@ -1,3 +1,6 @@
+// Ez a fájl az árkategóriák létrehozását és törlését kezeli.
+// Fő funkciók: új kategória beszúrása, kategória azonosító alapján történő törlése és JSON hibaválaszok.
+
 import type { APIRoute } from 'astro';
 import { supabase } from '../../lib/supabase';
 

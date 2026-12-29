@@ -1,3 +1,6 @@
+// Ez a fájl a régi típusú admin beállításmentő API-végpontot valósítja meg.
+// Fő funkciók: jelszó ellenőrzése, kapcsolati érték és nyitvatartási beállítások Supabase-frissítése.
+
 import type { APIRoute } from 'astro';
 import { supabase } from '../../../lib/supabase';
 

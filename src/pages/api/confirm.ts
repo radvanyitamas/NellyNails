@@ -1,3 +1,6 @@
+// Ez a fájl a foglalás e-mailes megerősítő linkjének szerveroldali végpontja.
+// Fő funkciók: azonosító ellenőrzése, foglalás confirmed státuszra állítása és köszönőoldalra irányítás.
+
 import type { APIRoute } from 'astro';
 import { supabase } from '../../lib/supabase';
 

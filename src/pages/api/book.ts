@@ -1,3 +1,6 @@
+// Ez a fájl kezeli az új vendégfoglalások létrehozását.
+// Fő funkciók: bemenet és dátum validálása, zárvatartás és ütközés ellenőrzése, Supabase mentés, vendégi és admin e-mailek küldése.
+
 // ==========================================
 // 1. IMPORTÁLÁSOK ÉS INICIALIZÁLÁS
 // ==========================================

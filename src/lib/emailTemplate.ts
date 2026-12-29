@@ -1,5 +1,8 @@
 // src/lib/emailTemplate.ts
 
+// Ez a fájl a foglalás-megerősítő vendég e-mail HTML-sablonját és foglalási részleteit generálja.
+// Fő funkciók: személyes üdvözlés, időpont és megerősítő/lemondó linkek, valamint márkázott HTML e-mail tartalom.
+
 export function getEmailHtml(name: string, date: string, confirmLink: string, manageLink: string) {
   // A book.ts már formázott dátumot küld, itt csak megjelenítjük
   const displayDate = date;

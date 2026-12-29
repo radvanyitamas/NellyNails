@@ -1,3 +1,6 @@
+// Ez a fájl a vendégi és adminisztratív foglaláslemondásokat kezeli.
+// Fő funkciók: törlés token vagy azonosító alapján, Nelly vagy vendég értesítő e-mail küldése és hibakezelés.
+
 import type { APIRoute } from 'astro';
 import { supabase } from '../../lib/supabase';
 import { Resend } from 'resend';

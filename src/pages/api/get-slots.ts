@@ -1,3 +1,6 @@
+// Ez a fájl a megerősített és függőben lévő foglalások kezdőidőpontjait szolgáltatja.
+// Fő funkciók: Supabase lekérés, időzóna-jelölők eltávolítása és JSON tömbös válasz időpontokkal.
+
 import type { APIRoute } from 'astro';
 import { supabase } from '../../lib/supabase';
 
