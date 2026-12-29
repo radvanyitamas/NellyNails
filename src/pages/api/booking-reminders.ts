@@ -1,5 +1,5 @@
-// Ez a fájl óránként ellenőrzi a közelgő függő és megerősített foglalásokat, majd kiküldi az emlékeztetőket.
-// Fő funkciók: Vercel Cron hitelesítése, 24 órás határidő ellenőrzése, Resend e-mail és ismétlődés elleni jelölés.
+// Ez a fájl naponta megkeresi a mai budapesti napon esedékes függő és megerősített foglalásokat, majd emlékeztetőt küld.
+// Fő funkciók: Vercel Schedule hitelesítése, helyi napi dátumtartomány ellenőrzése, Resend e-mail és ismétlődés elleni jelölés.
 
 import type { APIRoute } from 'astro';
 import { Resend } from 'resend';
@@ -9,7 +9,57 @@ import { supabase } from '../../lib/supabase';
 const apiKey = import.meta.env.RESEND_API_KEY;
 const cronSecret = import.meta.env.CRON_SECRET;
 const resend = apiKey ? new Resend(apiKey) : null;
-const reminderLeadTimeMs = 24 * 60 * 60 * 1000;
+const bookingTimeZone = 'Europe/Budapest';
+const bookingDateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: bookingTimeZone,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23'
+});
+
+function getDateTimePart(date: Date, partType: string): number {
+  const value = bookingDateTimeFormatter.formatToParts(date).find(part => part.type === partType)?.value;
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    throw new Error(`Nem sikerült kiolvasni a(z) ${partType} dátumrészt.`);
+  }
+  return number;
+}
+
+function getLocalDate(date: Date): string {
+  const parts = bookingDateTimeFormatter.formatToParts(date);
+  const value = (type: string) => parts.find(part => part.type === type)?.value;
+  const year = value('year');
+  const month = value('month');
+  const day = value('day');
+  if (!year || !month || !day) {
+    throw new Error('Nem sikerült meghatározni a budapesti helyi dátumot.');
+  }
+  return `${year}-${month}-${day}`;
+}
+
+function addCalendarDay(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+}
+
+function getUtcForLocalMidnight(date: string): Date {
+  const [year, month, day] = date.split('-').map(Number);
+  const utcMidnightGuess = Date.UTC(year, month - 1, day);
+  const localAtGuessAsUtc = Date.UTC(
+    getDateTimePart(new Date(utcMidnightGuess), 'year'),
+    getDateTimePart(new Date(utcMidnightGuess), 'month') - 1,
+    getDateTimePart(new Date(utcMidnightGuess), 'day'),
+    getDateTimePart(new Date(utcMidnightGuess), 'hour'),
+    getDateTimePart(new Date(utcMidnightGuess), 'minute'),
+    getDateTimePart(new Date(utcMidnightGuess), 'second')
+  );
+  return new Date(utcMidnightGuess - (localAtGuessAsUtc - utcMidnightGuess));
+}
 
 function jsonResponse(body: object, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -32,14 +82,18 @@ export const GET: APIRoute = async ({ request }) => {
   }
 
   const now = new Date();
-  const next24Hours = new Date(now.getTime() + reminderLeadTimeMs);
+  const today = getLocalDate(now);
+  const tomorrow = addCalendarDay(today);
+  const startOfToday = getUtcForLocalMidnight(today);
+  const startOfTomorrow = getUtcForLocalMidnight(tomorrow);
   const { data: bookings, error: bookingsError } = await supabase
     .from('bookings')
-    .select('id, name, email, booking_date, cancel_token, created_at')
+    .select('id, name, email, booking_date, cancel_token')
     .in('status', ['confirmed', 'pending'])
     .is('reminder_sent_at', null)
     .gt('booking_date', now.toISOString())
-    .lte('booking_date', next24Hours.toISOString())
+    .gte('booking_date', startOfToday.toISOString())
+    .lt('booking_date', startOfTomorrow.toISOString())
     .order('booking_date', { ascending: true });
 
   if (bookingsError) {
@@ -54,8 +108,7 @@ export const GET: APIRoute = async ({ request }) => {
 
   for (const booking of bookings || []) {
     const appointmentTime = new Date(booking.booking_date).getTime();
-    const createdTime = booking.created_at ? new Date(booking.created_at).getTime() : Number.NaN;
-    if (Number.isNaN(appointmentTime) || (Number.isFinite(createdTime) && createdTime > appointmentTime - reminderLeadTimeMs)) {
+    if (Number.isNaN(appointmentTime)) {
       skipped++;
       continue;
     }
@@ -79,7 +132,7 @@ export const GET: APIRoute = async ({ request }) => {
       const { error: emailError } = await resend.emails.send({
         from: 'Nails by Nelly <info@nailsbynelly.hu>',
         to: [booking.email],
-        subject: '⏰ Emlékeztető: holnap időpontod van a Nails by Nellynél',
+        subject: '⏰ Emlékeztető: ma időpontod van a Nails by Nellynél',
         html: getReminderEmailHtml(booking.name, formattedDate, manageLink)
       });
 

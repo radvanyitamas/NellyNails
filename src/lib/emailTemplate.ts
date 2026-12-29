@@ -108,7 +108,7 @@ export function getReminderEmailHtml(name: string, date: string, manageLink: str
       <div class="container">
         <div class="logo">Nails<span>by</span>Nelly</div>
         <h1 class="title">Szia ${escapeHtml(name)}! 🎀</h1>
-        <p class="text">Emlékeztetőül: a rendszerünkben holnapra szerepel egy időpontfoglalásod a Nails by Nelly szalonban.</p>
+        <p class="text">Emlékeztetőül: ma időpontfoglalásod van a Nails by Nelly szalonban.</p>
         <div class="slot-box">
           <span class="slot-label">Lefoglalt időpont:</span>
           <p class="slot-time">${escapeHtml(date)}</p>

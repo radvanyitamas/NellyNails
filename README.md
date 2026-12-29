@@ -136,6 +136,6 @@ Az új táblák létrehozásához futtasd le a Supabase SQL Editorban a [`databa
 
 ## Foglalási emlékeztető e-mail
 
-A függőben lévő és megerősített foglalásokhoz a Vercel Cron óránként ellenőrzi a következő 24 órát, és az időpont előtt körülbelül 24 órával emlékeztetőt küld a vendégnek. A levél tartalmazza az időpontot, a szalon címét és a lemondási hivatkozást. A sikeresen elküldött emlékeztetőt a `bookings.reminder_sent_at` mező jelöli, így a következő futások nem küldik ki újra.
+A Vercel Schedule naponta 00:01-kor, `Europe/Budapest` időzóna szerint ellenőrzi az adott napra eső függő és megerősített foglalásokat, és emlékeztetőt küld a vendégnek. Hobby csomagban a Vercel legfeljebb 15 perces ütemezési csúszást alkalmazhat. A levél tartalmazza az időpontot, a szalon címét és a lemondási hivatkozást. A sikeresen elküldött emlékeztetőt a `bookings.reminder_sent_at` mező jelöli, így nem küldi ki újra.
 
-Az élesítés előtt futtasd le a Supabase SQL Editorban a [`database/migrations/20261229_add_booking_reminders.sql`](./database/migrations/20261229_add_booking_reminders.sql) migrációt. A Vercel projekt környezeti változói között legyen beállítva a `CRON_SECRET` titkos értéke és a már használt `RESEND_API_KEY`. A cron konfigurációja a [`vercel.json`](./vercel.json) fájlban található. A 24 óránál rövidebb idővel előre létrehozott foglalásokhoz nem küld emlékeztetőt.
+Az élesítés előtt futtasd le a Supabase SQL Editorban a [`database/migrations/20261229_add_booking_reminders.sql`](./database/migrations/20261229_add_booking_reminders.sql) migrációt. A Vercel projekt környezeti változói között legyen beállítva a `CRON_SECRET` titkos értéke és a már használt `RESEND_API_KEY`. Az ütemezés konfigurációja a [`vercel.json`](./vercel.json) fájlban található.
