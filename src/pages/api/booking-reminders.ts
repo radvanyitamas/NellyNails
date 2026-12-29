@@ -88,7 +88,7 @@ export const GET: APIRoute = async ({ request }) => {
   const startOfTomorrow = getUtcForLocalMidnight(tomorrow);
   const { data: bookings, error: bookingsError } = await supabase
     .from('bookings')
-    .select('id, name, email, booking_date, cancel_token')
+    .select('id, name, email, booking_date, cancel_token, status')
     .in('status', ['confirmed', 'pending'])
     .is('reminder_sent_at', null)
     .gt('booking_date', now.toISOString())
@@ -127,13 +127,16 @@ export const GET: APIRoute = async ({ request }) => {
     }
     const formattedDate = `${dateMatch[1]}. ${dateMatch[2]}. ${dateMatch[3]}. ${dateMatch[4]}:${dateMatch[5]}`;
     const manageLink = `${siteUrl}/manage-booking?token=${encodeURIComponent(booking.cancel_token)}`;
+    const confirmLink = booking.status === 'pending'
+      ? `${siteUrl}/confirm-booking?id=${encodeURIComponent(booking.id)}`
+      : undefined;
 
     try {
       const { error: emailError } = await resend.emails.send({
         from: 'Nails by Nelly <info@nailsbynelly.hu>',
         to: [booking.email],
         subject: '⏰ Emlékeztető: ma időpontod van a Nails by Nellynél',
-        html: getReminderEmailHtml(booking.name, formattedDate, manageLink)
+        html: getReminderEmailHtml(booking.name, formattedDate, manageLink, confirmLink)
       });
 
       if (emailError) {

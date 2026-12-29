@@ -82,7 +82,7 @@ export function getEmailHtml(name: string, date: string, confirmLink: string, ma
   `;
 }
 
-export function getReminderEmailHtml(name: string, date: string, manageLink: string) {
+export function getReminderEmailHtml(name: string, date: string, manageLink: string, confirmLink?: string) {
   return `
     <!DOCTYPE html>
     <html lang="hu">
@@ -114,6 +114,10 @@ export function getReminderEmailHtml(name: string, date: string, manageLink: str
           <p class="slot-time">${escapeHtml(date)}</p>
         </div>
         <p class="text"><b>Helyszín:</b> ${salonAddress}<br><b>Mobil:</b> ${salonPhone}</p>
+        ${confirmLink ? `
+          <p class="text">A foglalásod még nincs megerősítve. A véglegesítéshez kérjük, erősítsd meg az időpontot:</p>
+          <a href="${escapeHtml(confirmLink)}" class="button">IDŐPONT MEGERŐSÍTÉSE</a>
+        ` : ''}
         <p class="text">Ha mégsem megfelelő az időpont, az alábbi oldalon le tudod mondani:</p>
         <a href="${escapeHtml(manageLink)}" class="button">IDŐPONT LEMONDÁSA</a>
         <p class="notice">Ha már lemondtad az időpontot, ezt az emlékeztetőt hagyd figyelmen kívül.</p>
