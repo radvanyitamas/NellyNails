@@ -50,6 +50,10 @@ const currentWeekMorningOpenDates = morningOpenDatesMap.filter(openDate =>
 const visibleMorningOpenDates = morningOpenDatesMap
   .filter(openDate => openDate.open_date >= todayISO)
   .sort((a, b) => a.open_date.localeCompare(b.open_date));
+const generalHoursMap = (openingHours || []).map(day => ({
+  ...day,
+  morning: morningHoursMap.find(morning => morning.day_id === day.day_id)
+}));
 const hoursMap = (openingHours || []).map(day => {
   const weekdayDate = new Date(currentWeekMonday);
   weekdayDate.setUTCDate(weekdayDate.getUTCDate() + day.day_id - 1);
@@ -123,37 +127,74 @@ const allPricesFlattened = categoriesWithPrices.flatMap(cat =>
           <h3 class="text-lg md:text-xl font-bold mb-4 md:mb-6 text-slate-800 flex items-center">
             <span class="w-2 h-2 bg-pink-500 rounded-full mr-3"></span> Nyitvatartás
           </h3>
-          <div class="grid grid-cols-[4.5rem_minmax(4.5rem,1fr)_minmax(4.5rem,1fr)] gap-x-2">
-            <div class="border-b border-slate-200 pb-2"></div>
-            <div class="border-b border-slate-200 pb-2 text-right text-[9px] font-bold uppercase tracking-wide text-slate-400">Délelőtt</div>
-            <div class="border-b border-slate-200 pb-2 text-right text-[9px] font-bold uppercase tracking-wide text-slate-400">Délután</div>
-            {hoursMap.map((day) => (
-              <>
-                <span class={`border-b border-slate-200 py-2 text-xs ${day.is_closed ? "text-slate-400" : "text-slate-600"}`}>{day.day_name}</span>
-                <span class={`border-b border-slate-200 py-2 text-right text-xs whitespace-nowrap ${!day.morning || day.morning.is_closed ? "text-red-400 font-medium" : "text-slate-900 font-bold"}`}>
-                  {!day.morning || day.morning.is_closed ? "Zárva" : formatMorningHours(day.morning)}
-                </span>
-                <span class={`border-b border-slate-200 py-2 text-right text-xs whitespace-nowrap ${day.is_closed ? "text-red-400 font-medium" : "text-slate-900 font-bold"}`}>
-                  {day.is_closed ? "Zárva" : `${day.open_time.slice(0, 5)} - ${day.close_time.slice(0, 5)}`}
-                </span>
-              </>
-            ))}
+          <div role="tablist" aria-label="Nyitvatartás nézete" class="flex flex-wrap gap-2 mb-5">
+            <button type="button" role="tab" id="opening-hours-dynamic-tab" aria-controls="opening-hours-dynamic" aria-selected="true" data-opening-hours-mode="dynamic" class="opening-hours-mode-button rounded-full px-4 py-2 text-xs font-bold transition-colors bg-pink-600 text-white">
+              Aktuális heti nyitvatartás
+            </button>
+            <button type="button" role="tab" id="opening-hours-general-tab" aria-controls="opening-hours-general" aria-selected="false" data-opening-hours-mode="general" class="opening-hours-mode-button rounded-full px-4 py-2 text-xs font-bold transition-colors bg-white text-slate-600 ring-1 ring-slate-200">
+              Általános nyitvatartás
+            </button>
           </div>
-          {visibleMorningOpenDates.length > 0 && (
-            <div class="mt-5 border-t border-slate-200 pt-4">
-              <h4 class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2">Egyedi Nyitvatartási időpontok</h4>
-              <ul class="space-y-2 text-sm">
-                {visibleMorningOpenDates.map((openDate) => (
-                  <li class="flex justify-between gap-4">
-                    <span class="text-slate-600">
-                      {new Date(`${openDate.open_date}T12:00:00`).toLocaleDateString('hu-HU', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-                    </span>
-                    <span class="font-bold text-slate-900 whitespace-nowrap">{formatMorningHours(openDate)}</span>
-                  </li>
-                ))}
-              </ul>
+          <div id="opening-hours-dynamic" role="tabpanel" aria-labelledby="opening-hours-dynamic-tab" tabindex="0" data-opening-hours-panel="dynamic">
+            <div class="grid grid-cols-[4.5rem_minmax(4.5rem,1fr)_minmax(4.5rem,1fr)] gap-x-2">
+              <div class="border-b border-slate-200 pb-2"></div>
+              <div class="border-b border-slate-200 pb-2 text-right text-[9px] font-bold uppercase tracking-wide text-slate-400">Délelőtt</div>
+              <div class="border-b border-slate-200 pb-2 text-right text-[9px] font-bold uppercase tracking-wide text-slate-400">Délután</div>
+              {hoursMap.map((day) => (
+                <>
+                  <span class={`border-b border-slate-200 py-2 text-xs ${day.is_closed ? "text-slate-400" : "text-slate-600"}`}>{day.day_name}</span>
+                  <span class={`border-b border-slate-200 py-2 text-right text-xs whitespace-nowrap ${!day.morning || day.morning.is_closed ? "text-red-400 font-medium" : "text-slate-900 font-bold"}`}>
+                    {!day.morning || day.morning.is_closed ? "Zárva" : formatMorningHours(day.morning)}
+                  </span>
+                  <span class={`border-b border-slate-200 py-2 text-right text-xs whitespace-nowrap ${day.is_closed ? "text-red-400 font-medium" : "text-slate-900 font-bold"}`}>
+                    {day.is_closed ? "Zárva" : `${day.open_time.slice(0, 5)} - ${day.close_time.slice(0, 5)}`}
+                  </span>
+                </>
+              ))}
             </div>
-          )}
+            {visibleMorningOpenDates.length > 0 && (
+              <div class="mt-5 border-t border-slate-200 pt-4">
+                <h4 class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2">Egyedi Nyitvatartási időpontok</h4>
+                <ul class="space-y-2 text-sm">
+                  {visibleMorningOpenDates.map((openDate) => (
+                    <li class="flex justify-between gap-4">
+                      <span class="text-slate-600">
+                        {new Date(`${openDate.open_date}T12:00:00`).toLocaleDateString('hu-HU', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                      </span>
+                      <span class="font-bold text-slate-900 whitespace-nowrap">{formatMorningHours(openDate)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+          <div id="opening-hours-general" role="tabpanel" aria-labelledby="opening-hours-general-tab" tabindex="0" data-opening-hours-panel="general" hidden>
+            <div class="grid grid-cols-[4.5rem_minmax(4.5rem,1fr)_minmax(4.5rem,1fr)] gap-x-2">
+              <div class="border-b border-slate-200 pb-2"></div>
+              <div class="border-b border-slate-200 pb-2 text-right text-[9px] font-bold uppercase tracking-wide text-slate-400">Délelőtt</div>
+              <div class="border-b border-slate-200 pb-2 text-right text-[9px] font-bold uppercase tracking-wide text-slate-400">Délután</div>
+              {generalHoursMap.map((day) => {
+                const morningOpen = day.morning && !day.morning.is_closed;
+                const afternoonOpen = !day.is_closed;
+                return (
+                  <>
+                    <span class="border-b border-slate-200 py-2 text-xs">
+                      <span class="block text-slate-600">{day.day_name}</span>
+                      <span class={`block text-[9px] font-bold uppercase ${morningOpen || afternoonOpen ? "text-emerald-600" : "text-red-400"}`}>
+                        {morningOpen || afternoonOpen ? "Nyitva" : "Zárva"}
+                      </span>
+                    </span>
+                    <span class={`border-b border-slate-200 py-2 text-right text-xs whitespace-nowrap ${!morningOpen ? "text-red-400 font-medium" : "text-slate-900 font-bold"}`}>
+                      {!morningOpen ? "Zárva" : formatMorningHours(day.morning)}
+                    </span>
+                    <span class={`border-b border-slate-200 py-2 text-right text-xs whitespace-nowrap ${!afternoonOpen ? "text-red-400 font-medium" : "text-slate-900 font-bold"}`}>
+                      {!afternoonOpen ? "Zárva" : `${day.open_time.slice(0, 5)} - ${day.close_time.slice(0, 5)}`}
+                    </span>
+                  </>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -233,6 +274,26 @@ const allPricesFlattened = categoriesWithPrices.flatMap(cat =>
 
 <script>
 function initBookingSystem() {
+  const openingHoursButtons = document.querySelectorAll('[data-opening-hours-mode]');
+  openingHoursButtons.forEach(function(button) {
+    button.addEventListener('click', function() {
+      const selectedMode = button.dataset.openingHoursMode;
+      document.querySelectorAll('[data-opening-hours-panel]').forEach(function(panel) {
+        panel.hidden = panel.dataset.openingHoursPanel !== selectedMode;
+      });
+      openingHoursButtons.forEach(function(modeButton) {
+        const isSelected = modeButton === button;
+        modeButton.setAttribute('aria-selected', String(isSelected));
+        modeButton.classList.toggle('bg-pink-600', isSelected);
+        modeButton.classList.toggle('text-white', isSelected);
+        modeButton.classList.toggle('bg-white', !isSelected);
+        modeButton.classList.toggle('text-slate-600', !isSelected);
+        modeButton.classList.toggle('ring-1', !isSelected);
+        modeButton.classList.toggle('ring-slate-200', !isSelected);
+      });
+    });
+  });
+
   const scrollTargets = document.querySelectorAll('a[href*="#idopont"], button[data-scroll="#idopont"]');
   scrollTargets.forEach(function(target) {
     target.addEventListener('click', function(e) {

@@ -82,6 +82,7 @@ const todayISO = adminDateFormatter.format(new Date());
 const getBookingLocalDate = (bookingDate) => adminDateFormatter.format(new Date(bookingDate));
 const currentBookings = bookings.filter(booking => getBookingLocalDate(booking.booking_date) >= todayISO);
 const oldBookings = bookings.filter(booking => getBookingLocalDate(booking.booking_date) < todayISO);
+const currentMorningOpenDates = morningOpenDates.filter(date => date.open_date >= todayISO);
 const currentClosedDates = closedDates.filter(date => date.closed_date >= todayISO);
 const oldClosedDates = closedDates.filter(date => date.closed_date < todayISO);
 
@@ -401,7 +402,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                                 <button type="submit" class="w-full py-4 bg-slate-900 text-white font-bold rounded-2xl shadow-lg hover:bg-black transition-all active:scale-95 mt-4">Időpontok frissítése</button>
                             </form>
 
-                            <h2 class="text-2xl font-serif font-bold text-slate-800 mt-10 mb-6 border-b border-pink-50 pb-4">Heti délelőtti nyitvatartás</h2>
+                            <h2 class="text-2xl font-serif font-bold text-slate-800 mt-10 mb-6 border-b border-pink-50 pb-4">Délelőtti nyitvatartás</h2>
                             <form id="admin-morning-hours-form" class="space-y-4">
                                 {morningOpeningHours.map((day) => (
                                     <div class="grid grid-cols-4 items-center gap-2 p-3 bg-slate-50/50 rounded-2xl border border-slate-100">
@@ -414,7 +415,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                                         </label>
                                     </div>
                                 ))}
-                                <button type="submit" class="w-full py-4 bg-pink-600 text-white font-bold rounded-2xl shadow-lg hover:bg-pink-700 transition-all active:scale-95 mt-4">Délelőtti rend mentése</button>
+                                <button type="submit" class="w-full py-4 bg-slate-900 text-white font-bold rounded-2xl shadow-lg hover:bg-black transition-all active:scale-95 mt-4">Időpontok frissítése</button>
                             </form>
                         </div>
                     </div>
@@ -441,11 +442,11 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                         </form>
                         <h3 class="text-lg font-bold mt-10 mb-4">Egyedi időpontok</h3>
                         <p class="mb-4 text-xs text-slate-500">Ha a nyitási és zárási idő megegyezik (például 09:00–09:00), csak az az egy kezdési időpont foglalható.</p>
-                        {morningOpenDates.length === 0 ? (
-                            <p class="text-slate-400 text-sm italic">Nincs beállítva egyedi időpont.</p>
+                        {currentMorningOpenDates.length === 0 ? (
+                            <p class="text-slate-400 text-sm italic">Nincs jövőbeli egyedi időpont.</p>
                         ) : (
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                {morningOpenDates.map((item) => (
+                                {currentMorningOpenDates.map((item) => (
                                     <div class="space-y-3 p-4 bg-pink-50/50 border border-pink-100 rounded-2xl">
                                         <span class="block text-sm font-bold text-slate-700">
                                             {new Date(`${item.open_date}T12:00:00`).toLocaleDateString('hu-HU')}
@@ -708,7 +709,12 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         document.querySelectorAll('.del-price').forEach(btn => btn.addEventListener('click', async (e) => {
             const id = (e.currentTarget as HTMLElement).dataset.id;
             if (!confirm('Biztosan törlöd ezt az elemet?')) return;
-            await supabase.from('prices').delete().eq('id', id);
+            const { error } = await supabase.from('prices').delete().eq('id', id);
+            if (error) {
+                console.error('Ár törlési hibája:', error);
+                alert(`Nem sikerült törölni az árat: ${error.message}`);
+                return;
+            }
             location.reload();
         }));
 
@@ -716,7 +722,12 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         document.querySelectorAll('.del-cat').forEach(btn => btn.addEventListener('click', async (e) => {
             const id = (e.currentTarget as HTMLElement).dataset.id;
             if (!confirm('Biztosan törlöd a kategóriát és a benne lévő összes árat?')) return;
-            await supabase.from('price_categories').delete().eq('id', id);
+            const { error } = await supabase.from('price_categories').delete().eq('id', id);
+            if (error) {
+                console.error('Kategória törlési hibája:', error);
+                alert(`Nem sikerült törölni a kategóriát: ${error.message}`);
+                return;
+            }
             location.reload();
         }));
 
@@ -724,15 +735,9 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         document.querySelectorAll('.closed-checkbox').forEach(checkbox => {
             checkbox.addEventListener('change', (e) => {
                 const dayId = (e.target as HTMLInputElement).dataset.day;
-                const inputs = document.querySelectorAll(`.time-input[data-day="${dayId}"]`);
+                const inputs = document.querySelectorAll<HTMLInputElement>(`.time-input[data-day="${dayId}"]`);
                 const isChecked = (e.target as HTMLInputElement).checked;
-                inputs.forEach((input: any) => {
-                    input.disabled = isChecked;
-                    if (!isChecked) {
-                        if (input.name.startsWith('open_')) input.value = "15:30";
-                        if (input.name.startsWith('close_')) input.value = "17:00";
-                    }
-                });
+                inputs.forEach(input => { input.disabled = isChecked; });
             });
         });
 
@@ -750,7 +755,13 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         document.getElementById('admin-settings-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const formData = new FormData(e.target as HTMLFormElement);
-            for (const [key, value] of formData.entries()) await supabase.from('site_settings').upsert({ key, value });
+            const settings = Array.from(formData.entries()).map(([key, value]) => ({ key, value: value.toString() }));
+            const { error } = await supabase.from('site_settings').upsert(settings);
+            if (error) {
+                console.error('Kapcsolati adatok mentési hibája:', error);
+                alert(`Nem sikerült menteni az adatokat: ${error.message}`);
+                return;
+            }
             alert('Mentve!');
             location.reload();
         });
@@ -758,13 +769,26 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
         // Nyitvatartási órák mentése
         document.getElementById('admin-hours-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const formData = new FormData(e.target as HTMLFormElement);
+            const form = e.target as HTMLFormElement;
+            const formData = new FormData(form);
             for (let i = 1; i <= 7; i++) {
-                await supabase.from('opening_hours').update({
-                    open_time: formData.get(`open_${i}`),
-                    close_time: formData.get(`close_${i}`),
+                const openTime = form.elements.namedItem(`open_${i}`);
+                const closeTime = form.elements.namedItem(`close_${i}`);
+                if (!(openTime instanceof HTMLInputElement) || !(closeTime instanceof HTMLInputElement)) {
+                    alert(`Nem található a(z) ${i}. nap nyitvatartási ideje.`);
+                    return;
+                }
+
+                const { error } = await supabase.from('opening_hours').update({
+                    open_time: openTime.value,
+                    close_time: closeTime.value,
                     is_closed: formData.get(`closed_${i}`) === 'on'
                 }).eq('day_id', i);
+                if (error) {
+                    console.error(`Délutáni nyitvatartás mentési hibája (${i}. nap):`, error);
+                    alert(`Nem sikerült menteni a délutáni nyitvatartást: ${error.message}`);
+                    return;
+                }
             }
             alert('Frissítve!');
             location.reload();
@@ -772,11 +796,18 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
 
         document.getElementById('admin-morning-hours-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const formData = new FormData(e.target as HTMLFormElement);
+            const form = e.target as HTMLFormElement;
+            const formData = new FormData(form);
 
             for (let i = 1; i <= 7; i++) {
-                const openTime = formData.get(`morning_open_${i}`)?.toString();
-                const closeTime = formData.get(`morning_close_${i}`)?.toString();
+                const openInput = form.elements.namedItem(`morning_open_${i}`);
+                const closeInput = form.elements.namedItem(`morning_close_${i}`);
+                if (!(openInput instanceof HTMLInputElement) || !(closeInput instanceof HTMLInputElement)) {
+                    alert(`Nem található a(z) ${i}. nap délelőtti nyitvatartási ideje.`);
+                    return;
+                }
+                const openTime = openInput.value;
+                const closeTime = closeInput.value;
                 const isClosed = formData.get(`morning_closed_${i}`) === 'on';
                 if (!isClosed && (!openTime || !closeTime || openTime >= closeTime)) {
                     alert('Ellenőrizd a délelőtti nyitási és zárási időket!');
@@ -836,6 +867,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
             btn.disabled = true;
             btn.innerText = 'Kép tömörítése...';
             let uploadedPath: string | null = null;
+            let uploadStage = 'a kép tömörítése';
 
             try {
                 if (rawFile.type && !rawFile.type.startsWith('image/')) {
@@ -859,6 +891,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                 const compressedFile = await imageCompression(rawFile, options);
 
                 btn.innerText = "Feltöltés...";
+                uploadStage = 'a kép tárhelyre feltöltése';
                 const fileName = `${crypto.randomUUID()}.webp`;
 
                 const { error: storageError } = await supabase.storage.from('gallery').upload(fileName, compressedFile, { cacheControl: '3600', upsert: false });
@@ -866,6 +899,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                 if (storageError) throw storageError;
                 uploadedPath = fileName;
 
+                uploadStage = 'a galéria adatainak mentése';
                 const { data: { publicUrl } } = supabase.storage.from('gallery').getPublicUrl(fileName);
                 const { error: dbError } = await supabase.from('gallery').insert([{ title, category, src: publicUrl, storage_path: fileName }]);
 
@@ -895,7 +929,7 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                 const cleanupMessage = cleanupFailed
                     ? ' A képfájl esetleg a tárhelyen maradt, ellenőrizd a galériát.'
                     : '';
-                alert(`Nem sikerült feltölteni a képet: ${formatErrorDetails(error)}${cleanupMessage}`);
+                alert(`Nem sikerült ${uploadStage}: ${formatErrorDetails(error)}${cleanupMessage}`);
             } finally {
                 btn.disabled = false;
                 btn.innerText = 'Kép tömörítése és mentése';
@@ -907,8 +941,20 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
             const target = e.currentTarget as HTMLElement;
             const id = target.dataset.id; const path = target.dataset.path;
             if (!confirm('Biztosan törlöd a képet?')) return;
-            if (path) await supabase.storage.from('gallery').remove([path]);
-            await supabase.from('gallery').delete().eq('id', id);
+            if (path) {
+                const { error: storageError } = await supabase.storage.from('gallery').remove([path]);
+                if (storageError) {
+                    console.error('Galéria kép tárhelyről törlési hibája:', storageError);
+                    alert(`Nem sikerült törölni a képet a tárhelyről: ${storageError.message}`);
+                    return;
+                }
+            }
+            const { error } = await supabase.from('gallery').delete().eq('id', id);
+            if (error) {
+                console.error('Galéria elem adatbázisból törlési hibája:', error);
+                alert(`Nem sikerült törölni a galériaelemet: ${error.message}`);
+                return;
+            }
             alert("Kép törölve!");
             location.reload();
         }));
@@ -1104,7 +1150,12 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
             const id = target.dataset.id;
             if (!confirm('Biztosan újra nyitottá teszed ezt a napot?')) return;
 
-            await supabase.from('closed_dates').delete().eq('id', id);
+            const { error } = await supabase.from('closed_dates').delete().eq('id', id);
+            if (error) {
+                console.error('Zárvatartó nap törlési hibája:', error);
+                alert(`Nem sikerült újra nyitottá tenni a napot: ${error.message}`);
+                return;
+            }
             alert("A nap sikeresen eltávolítva!");
             location.reload();
         }));
