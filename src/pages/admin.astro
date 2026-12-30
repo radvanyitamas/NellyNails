@@ -570,19 +570,25 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
 
     function formatErrorDetails(error: unknown): string {
         if (typeof error === 'string' && error.trim()) return error;
-        if (typeof error !== 'object' || error === null) return 'Ismeretlen hiba történt.';
+        if (error === undefined) return 'A böngésző nem adott részletes hibaüzenetet (undefined).';
+        if (error === null) return 'A böngésző null értékű hibát adott.';
+        if (typeof error !== 'object') return String(error);
+        if (error instanceof Error) return error.message || error.name || 'Ismeretlen hiba történt.';
 
-        const info = error as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown };
+        const info = error as { message?: unknown; name?: unknown; type?: unknown; code?: unknown; details?: unknown; hint?: unknown };
         const message = typeof info.message === 'string' && info.message.trim()
             ? info.message
-            : 'Ismeretlen hiba történt.';
+            : typeof info.name === 'string' && info.name.trim()
+                ? info.name
+                : Object.prototype.toString.call(error);
         const code = typeof info.code === 'string' && info.code.trim() && info.code !== 'undefined'
             ? ` (${info.code})`
             : '';
         const details = typeof info.details === 'string' && info.details.trim() ? ` ${info.details}` : '';
         const hint = typeof info.hint === 'string' && info.hint.trim() ? ` ${info.hint}` : '';
+        const type = typeof info.type === 'string' && info.type.trim() ? ` [${info.type}]` : '';
 
-        return `${message}${code}${details}${hint}`;
+        return `${message}${type}${code}${details}${hint}`;
     }
 
     // Amikor a DOM teljesen betöltődött, lefutnak a kliens oldali eseménykezelők
@@ -888,7 +894,19 @@ const getSetting = (key) => siteSettings.find(s => s.key === key)?.value || "";
                     throw new Error('A képtömörítő nem töltődött be. Frissítsd az oldalt, majd próbáld újra.');
                 }
 
-                const compressedFile = await imageCompression(rawFile, options);
+                let compressedFile: File;
+                try {
+                    compressedFile = await imageCompression(rawFile, options);
+                } catch (workerError: unknown) {
+                    console.warn('Háttérszálas képtömörítés sikertelen; normál módban újrapróbáljuk:', workerError);
+                    try {
+                        compressedFile = await imageCompression(rawFile, { ...options, useWebWorker: false });
+                    } catch (fallbackError: unknown) {
+                        throw new Error(
+                            `A képtömörítés mindkét módban sikertelen. Háttérszál: ${formatErrorDetails(workerError)}; normál mód: ${formatErrorDetails(fallbackError)}`
+                        );
+                    }
+                }
 
                 btn.innerText = "Feltöltés...";
                 uploadStage = 'a kép tárhelyre feltöltése';
