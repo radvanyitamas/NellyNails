@@ -2,15 +2,20 @@
 // Fő funkciók: azonosító alapján rekord és szolgáltatásadatok lekérése, törlés Supabase-ben, vendég és admin értesítése.
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../lib/supabase';
+import { isAdminAuthenticated, unauthorizedResponse } from '../../lib/admin-auth';
+import { supabaseAdmin } from '../../lib/supabase-admin';
 import { Resend } from 'resend';
 
 // Resend inicializálása
 const apiKey = import.meta.env.RESEND_API_KEY;
 const resend = apiKey ? new Resend(apiKey) : null;
 
-export const DELETE: APIRoute = async ({ url }) => {
+export const DELETE: APIRoute = async ({ url, cookies }) => {
   try {
+    if (!isAdminAuthenticated(cookies.get('admin_auth')?.value)) {
+      return unauthorizedResponse();
+    }
+
     const id = url.searchParams.get('id');
 
     if (!id) {
@@ -20,7 +25,7 @@ export const DELETE: APIRoute = async ({ url }) => {
     // ==========================================
     // 1. ELŐSZÖR LEKÉRJÜK A FOGLALÁST (Hogy tudjuk, kinek küldjük az e-mailt)
     // ==========================================
-    const { data: booking, error: fetchError } = await supabase
+    const { data: booking, error: fetchError } = await supabaseAdmin
       .from('bookings')
       .select('*, prices(service_name)')
       .eq('id', id)
@@ -33,7 +38,7 @@ export const DELETE: APIRoute = async ({ url }) => {
     // ==========================================
     // 2. TÖRLÉS AZ ADATBÁZISBÓL
     // ==========================================
-    const { error } = await supabase
+    const { error } = await supabaseAdmin
       .from('bookings')
       .delete()
       .eq('id', id);

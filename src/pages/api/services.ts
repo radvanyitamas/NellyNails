@@ -2,12 +2,14 @@
 // Fő funkciók: szolgáltatás létrehozása, módosítása és törlése, valamint a műveletek eredményének JSON válaszban küldése.
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../lib/supabase';
+import { isAdminAuthenticated, unauthorizedResponse } from '../../lib/admin-auth';
+import { supabaseAdmin } from '../../lib/supabase-admin';
 
 // Új ár hozzáadása
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!isAdminAuthenticated(cookies.get('admin_auth')?.value)) return unauthorizedResponse();
   const { service_name, price_value, category_id, description } = await request.json();
-  const { error } = await supabase.from('prices').insert([{ 
+  const { error } = await supabaseAdmin.from('prices').insert([{
     service_name, 
     price_value, 
     category_id,
@@ -18,9 +20,10 @@ export const POST: APIRoute = async ({ request }) => {
 };
 
 // Módosítás
-export const PATCH: APIRoute = async ({ request }) => {
+export const PATCH: APIRoute = async ({ request, cookies }) => {
+  if (!isAdminAuthenticated(cookies.get('admin_auth')?.value)) return unauthorizedResponse();
   const { id, service_name, price_value, description } = await request.json();
-  const { error } = await supabase
+  const { error } = await supabaseAdmin
     .from('prices')
     .update({ service_name, price_value, description })
     .eq('id', id);
@@ -30,9 +33,10 @@ export const PATCH: APIRoute = async ({ request }) => {
 };
 
 // Törlés
-export const DELETE: APIRoute = async ({ url }) => {
+export const DELETE: APIRoute = async ({ url, cookies }) => {
+  if (!isAdminAuthenticated(cookies.get('admin_auth')?.value)) return unauthorizedResponse();
   const id = url.searchParams.get('id');
-  const { error } = await supabase.from('prices').delete().eq('id', id);
+  const { error } = await supabaseAdmin.from('prices').delete().eq('id', id);
   if (error) return new Response(null, { status: 500 });
   return new Response(JSON.stringify({ success: true }), { status: 200 });
 };

@@ -7,7 +7,8 @@
 import type { APIRoute } from 'astro'; 
 import { Resend } from 'resend'; 
 import { getEmailHtml } from '../../lib/emailTemplate'; 
-import { supabase } from '../../lib/supabase'; 
+import { supabase } from '../../lib/supabase';
+import { supabaseAdmin } from '../../lib/supabase-admin';
 
 const apiKey = import.meta.env.RESEND_API_KEY;
 const resend = apiKey ? new Resend(apiKey) : null;
@@ -168,7 +169,7 @@ export const POST: APIRoute = async ({ request }) => {
     const intervals: Array<{ open_time: string; close_time: string }> = [];
     if (morningDate || (morningHours && !morningHours.is_closed)) {
       const morning = morningDate || morningHours;
-      intervals.push({ open_time: morning.open_time, close_time: morning.close_time });
+      if (morning) intervals.push({ open_time: morning.open_time, close_time: morning.close_time });
     }
     if (!isClosedDay && afternoonHours && !afternoonHours.is_closed) {
       intervals.push({ open_time: afternoonHours.open_time, close_time: afternoonHours.close_time });
@@ -203,12 +204,20 @@ export const POST: APIRoute = async ({ request }) => {
     const endOfDay = new Date(cleanDateStr);
     endOfDay.setHours(23, 59, 59, 999);
 
-    const { data: existingBookings } = await supabase
+    const { data: existingBookings, error: existingBookingsError } = await supabaseAdmin
       .from('bookings')
       .select('booking_date, prices(duration_minutes)')
       .or('status.eq.confirmed,status.eq.pending')
       .gte('booking_date', startOfDay.toISOString())
       .lte('booking_date', endOfDay.toISOString());
+
+    if (existingBookingsError) {
+      console.error("Foglaltsági adatok lekérdezési hiba:", existingBookingsError);
+      return new Response(JSON.stringify({ error: "Nem sikerült ellenőrizni a foglaltságot." }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
 
     let hasConflict = false;
 
@@ -236,7 +245,7 @@ export const POST: APIRoute = async ({ request }) => {
     // ==========================================
     // 6. ADATBÁZIS MENTÉS (price_id-val)
     // ==========================================
-    const { data: booking, error: dbError } = await supabase
+    const { data: booking, error: dbError } = await supabaseAdmin
       .from('bookings')
       .insert([{ 
         name, 

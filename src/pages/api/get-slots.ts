@@ -2,10 +2,10 @@
 // Fő funkciók: Supabase lekérés, időzóna-jelölők eltávolítása és JSON tömbös válasz időpontokkal.
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../lib/supabase';
+import { supabaseAdmin } from '../../lib/supabase-admin';
 
 export const GET: APIRoute = async () => {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin
     .from('bookings')
     .select('booking_date, prices(duration_minutes)')
     .or('status.eq.confirmed,status.eq.pending');

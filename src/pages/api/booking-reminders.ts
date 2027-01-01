@@ -4,7 +4,7 @@
 import type { APIRoute } from 'astro';
 import { Resend } from 'resend';
 import { getReminderEmailHtml } from '../../lib/emailTemplate';
-import { supabase } from '../../lib/supabase';
+import { supabaseAdmin } from '../../lib/supabase-admin';
 
 const apiKey = import.meta.env.RESEND_API_KEY;
 const cronSecret = import.meta.env.CRON_SECRET;
@@ -86,7 +86,7 @@ export const GET: APIRoute = async ({ request }) => {
   const tomorrow = addCalendarDay(today);
   const startOfToday = getUtcForLocalMidnight(today);
   const startOfTomorrow = getUtcForLocalMidnight(tomorrow);
-  const { data: bookings, error: bookingsError } = await supabase
+  const { data: bookings, error: bookingsError } = await supabaseAdmin
     .from('bookings')
     .select('id, name, email, booking_date, cancel_token, status')
     .in('status', ['confirmed', 'pending'])
@@ -145,7 +145,7 @@ export const GET: APIRoute = async ({ request }) => {
         continue;
       }
 
-      const { error: updateError } = await supabase
+      const { error: updateError } = await supabaseAdmin
         .from('bookings')
         .update({ reminder_sent_at: new Date().toISOString() })
         .eq('id', booking.id)

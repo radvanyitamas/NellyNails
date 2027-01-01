@@ -2,13 +2,15 @@
 // Fő funkciók: új kategória beszúrása, kategória azonosító alapján történő törlése és JSON hibaválaszok.
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../lib/supabase';
+import { isAdminAuthenticated, unauthorizedResponse } from '../../lib/admin-auth';
+import { supabaseAdmin } from '../../lib/supabase-admin';
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!isAdminAuthenticated(cookies.get('admin_auth')?.value)) return unauthorizedResponse();
   try {
     const { name } = await request.json();
     
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('price_categories')
       .insert([{ 
         name, 
@@ -27,12 +29,13 @@ export const POST: APIRoute = async ({ request }) => {
   }
 };
 
-export const DELETE: APIRoute = async ({ url }) => {
+export const DELETE: APIRoute = async ({ url, cookies }) => {
+  if (!isAdminAuthenticated(cookies.get('admin_auth')?.value)) return unauthorizedResponse();
   try {
     const id = url.searchParams.get('id');
     if (!id) return new Response(null, { status: 400 });
 
-    const { error } = await supabase
+    const { error } = await supabaseAdmin
       .from('price_categories')
       .delete()
       .eq('id', id);

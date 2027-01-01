@@ -2,20 +2,20 @@
 // Fő funkciók: jelszó ellenőrzése, kapcsolati érték és nyitvatartási beállítások Supabase-frissítése.
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../../lib/supabase';
+import { isAdminAuthenticated, unauthorizedResponse } from '../../../lib/admin-auth';
+import { supabaseAdmin } from '../../../lib/supabase-admin';
 
-export const PATCH: APIRoute = async ({ request }) => {
-  const { pw, contact, hours } = await request.json();
-
-  if (pw !== import.meta.env.ADMIN_PASSWORD) {
-    return new Response(null, { status: 401 });
-  }
+export const PATCH: APIRoute = async ({ request, cookies }) => {
+  if (!isAdminAuthenticated(cookies.get('admin_auth')?.value)) return unauthorizedResponse();
+  const { contact, hours } = await request.json();
 
   // Frissítjük a telefonszámot/címet
-  await supabase.from('site_settings').update({ value: contact }).eq('key', 'contact');
+  const { error: contactError } = await supabaseAdmin.from('site_settings').update({ value: contact }).eq('key', 'contact');
+  if (contactError) return new Response(JSON.stringify({ error: contactError.message }), { status: 500 });
   
   // Frissítjük a nyitvatartást
-  await supabase.from('site_settings').update({ value: hours }).eq('key', 'hours');
+  const { error: hoursError } = await supabaseAdmin.from('site_settings').update({ value: hours }).eq('key', 'hours');
+  if (hoursError) return new Response(JSON.stringify({ error: hoursError.message }), { status: 500 });
 
   return new Response(JSON.stringify({ success: true }), { status: 200 });
 };

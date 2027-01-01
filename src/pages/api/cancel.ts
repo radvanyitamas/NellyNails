@@ -2,13 +2,14 @@
 // Fő funkciók: törlés token vagy azonosító alapján, Nelly vagy vendég értesítő e-mail küldése és hibakezelés.
 
 import type { APIRoute } from 'astro';
-import { supabase } from '../../lib/supabase';
+import { isAdminAuthenticated, unauthorizedResponse } from '../../lib/admin-auth';
+import { supabaseAdmin } from '../../lib/supabase-admin';
 import { Resend } from 'resend';
 
 // Resend kliens létrehozása a környezeti változóból
 const resend = new Resend(import.meta.env.RESEND_API_KEY);
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
   try {
     const body = await request.json();
     const { token, id, reason } = body; // Egyszerre kezeljük a vendég 'token'-jét és az admin 'id/reason' párosát!
@@ -18,7 +19,7 @@ export const POST: APIRoute = async ({ request }) => {
     // =========================================================================
     if (token) {
       // Először lekérjük a foglalás részleteit a token alapján, hogy tudjuk, ki mondta le
-      const { data: booking, error: fetchError } = await supabase
+      const { data: booking, error: fetchError } = await supabaseAdmin
         .from('bookings')
         .select('name, email, booking_date')
         .eq('cancel_token', token)
@@ -29,7 +30,7 @@ export const POST: APIRoute = async ({ request }) => {
       }
 
       // Töröljük a foglalást a táblából a token segítségével
-      const { error: delError } = await supabase
+      const { error: delError } = await supabaseAdmin
         .from('bookings')
         .delete()
         .eq('cancel_token', token);
@@ -75,8 +76,12 @@ export const POST: APIRoute = async ({ request }) => {
     // 2. ESET: ADMIN MÓD (Te törlöd a foglalást a belső Vezérlőpultról ID alapján)
     // =========================================================================
     if (id) {
+      if (!isAdminAuthenticated(cookies.get('admin_auth')?.value)) {
+        return unauthorizedResponse();
+      }
+
       // Lekérjük az adatokat az ID alapján az e-mailhez
-      const { data: booking, error: fetchError } = await supabase
+      const { data: booking, error: fetchError } = await supabaseAdmin
         .from('bookings')
         .select('email, name, booking_date')
         .eq('id', id)
@@ -87,7 +92,7 @@ export const POST: APIRoute = async ({ request }) => {
       }
 
       // Törlés az adatbázisból ID alapján
-      const { error: delError } = await supabase
+      const { error: delError } = await supabaseAdmin
         .from('bookings')
         .delete()
         .eq('id', id);

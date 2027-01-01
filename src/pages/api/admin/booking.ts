@@ -3,13 +3,17 @@
 
 import type { APIRoute } from 'astro';
 import { Resend } from 'resend';
-import { supabase } from '../../../lib/supabase';
+import { isAdminAuthenticated, unauthorizedResponse } from '../../../lib/admin-auth';
+import { supabaseAdmin } from '../../../lib/supabase-admin';
 import { getEmailHtml } from '../../../lib/emailTemplate';
 
 // Inicializáljuk a Resend klienst a környezeti változókban tárolt API kulccsal
 const resend = new Resend(import.meta.env.RESEND_API_KEY);
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!isAdminAuthenticated(cookies.get('admin_auth')?.value)) {
+    return unauthorizedResponse();
+  }
   try {
     // ==========================================
     // 1. ADATOK KINYERÉSE A FORMBÓL
@@ -63,7 +67,7 @@ export const POST: APIRoute = async ({ request }) => {
     const maxTime = new Date(requestedDate.getTime() + threeHoursInMs - 1000).toISOString();
 
     // Lekérdezés a Supabase adatbázisból: van-e ütköző időpont a megadott sávban
-    const { data: conflict } = await supabase
+    const { data: conflict } = await supabaseAdmin
       .from('bookings')
       .select('id')
       // Csak a megerősített (confirmed) vagy folyamatban lévő (pending) foglalásokat nézzük
@@ -81,7 +85,7 @@ export const POST: APIRoute = async ({ request }) => {
     // 4. MENTÉS A SUPABASE ADATBÁZISBA
     // ==========================================
     // Ha idáig eljutott a kód, az időpont érvényes és szabad, jöhet a mentés
-    const { data: booking, error: dbError } = await supabase
+    const { data: booking, error: dbError } = await supabaseAdmin
       .from('bookings')
       .insert([{ 
         name, 

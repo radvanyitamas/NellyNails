@@ -4,13 +4,13 @@ Fő funkciók: foglalási adatok ellenőrzése azonosító alapján és /api/con
 -->
 ---
 import Layout from '../layouts/Layout.astro';
-import { supabase } from '../lib/supabase';
+import { supabaseAdmin } from '../lib/supabase-admin';
 
 const id = Astro.url.searchParams.get('id');
 let booking = null;
 
 if (id) {
-  const { data } = await supabase
+  const { data } = await supabaseAdmin
     .from('bookings')
     .select('*')
     .eq('id', id)
